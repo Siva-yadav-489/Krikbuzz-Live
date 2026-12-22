@@ -1,0 +1,21 @@
+{
+  "name": "krikbuzz-live",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.19.0",
+  "scripts": {
+    "dev": "pnpm -r --parallel run dev",
+    "build": "pnpm -r run build",
+    "lint": "eslint frontend backend",
+    "typecheck": "pnpm -r run typecheck",
+    "start": "pnpm --filter backend start"
+  },
+  "devDependencies": {
+    "eslint": "^9",
+    "@eslint/js": "^9",
+    "typescript-eslint": "^8",
+    "eslint-plugin-react-hooks": "^7",
+    "typescript": "~5.9.3",
+    "@types/node": "^24"
+  }
+}

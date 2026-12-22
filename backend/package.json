@@ -1,0 +1,21 @@
+{
+  "name": "backend",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "start": "node dist/index.js --production"
+  },
+  "dependencies": {
+    "dotenv": "^17",
+    "express": "^5",
+    "zod": "^4"
+  },
+  "devDependencies": {
+    "tsx": "^4",
+    "@types/express": "^5",
+    "typescript": "~5.9.3"
+  }
+}
