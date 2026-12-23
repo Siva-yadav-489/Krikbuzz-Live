@@ -4,10 +4,12 @@
   "type": "module",
   "packageManager": "pnpm@10.19.0",
   "scripts": {
-    "dev": "pnpm -r --parallel run dev",
+    "dev": "pnpm run build:shared && pnpm -r --parallel run dev",
+    "build:shared": "pnpm --filter @krikbuzz/shared run build",
     "build": "pnpm -r run build",
-    "lint": "eslint frontend backend",
-    "typecheck": "pnpm -r run typecheck",
+    "lint": "eslint frontend backend shared",
+    "typecheck": "pnpm run build:shared && pnpm -r run typecheck",
+    "test": "pnpm run build:shared && pnpm --filter backend test",
     "start": "pnpm --filter backend start"
   },
   "devDependencies": {

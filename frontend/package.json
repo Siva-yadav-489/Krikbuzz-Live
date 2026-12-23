@@ -8,6 +8,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@krikbuzz/shared": "workspace:*",
     "react": "^19",
     "react-dom": "^19",
     "clsx": "^2",
