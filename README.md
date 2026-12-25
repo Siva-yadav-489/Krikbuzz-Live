@@ -35,11 +35,13 @@ Open the scorecard without signing in. Expand **Innings highlights** just below 
 
 Choose **Sign in → Create account** to try predictions, chat and Ask. Expand **Fan chat** or **Leaderboard** on smaller screens. Scroll up in chat to read earlier messages and select **Latest** to resume following. Open **Ask AI the match** at the bottom right on desktop or bottom centre on mobile for typed or voice questions. Escape closes it. A blue sparkle before a commentary line identifies AI text.
 
-No hosted test logins have been seeded. Admin roles require a trusted database operator. Gemini requires two [private backend settings](SETUP.md#3-connect-gemini). Without them, score events have plain outcome labels, fan chat is read-only, supported questions use deterministic answers and highlights are unavailable.
+**Test login** — Create a fan account with a unique test address such as `fan-<unique-suffix>@example.org` and a password of 8–128 characters. Sign out and sign back in with those details. No shared production credentials are published. An ordinary fan receives HTTP 403 on the admin simulation endpoint. Admin roles require a trusted database operator.
+
+Gemini requires two [private backend settings](SETUP.md#3-connect-gemini). Without them, new outcomes show plain labels, fan chat is read-only, supported questions use stored facts and new highlights wait for the model.
 
 ## Contest and progress
 
-See the [requirements and submission checklist](CONTEST.md), [delivery and test plan](BUILD_PLAN.md), [architecture](ARCHITECTURE.md) and [decision log and file inventory](ENGINEERING.md). See the [design review](docs/bmad/gate-check.md) for the checks that remain before release.
+See the [requirements and submission checklist](CONTEST.md), [requirements audit and test plan](BUILD_PLAN.md#requirements-audit), [architecture](ARCHITECTURE.md) and [decision log and file inventory](ENGINEERING.md). The [design review](docs/bmad/gate-check.md) covers the original plan.
 
 Submit by 27 Dec 2026, 11:59 PM IST. Review operations at results on 11 Jan 2027 and keep the live link available through 31 Jan.
 
@@ -48,12 +50,12 @@ Submit by 27 Dec 2026, 11:59 PM IST. Review operations at results on 11 Jan 2027
 | Phase 1 local foundation | Shared package, separate env, tests and PostgreSQL migration verified locally |
 | Cloud setup | Supabase and Gemini access verified locally. Vercel and Render configuration prepared. Public deployment checks pending |
 | M1 | Signup, login, tab session, recovery and admin-only manual deliveries tested locally |
-| M2–M4 | Live GT v RCB simulation, replay, native WebSockets, predictions and rankings implemented. [Local load evidence](BUILD_PLAN.md#capacity-evidence) |
+| M2–M4 | The [ten-minute Supabase run](BUILD_PLAN.md#capacity-evidence) passed locally with 74 continuous viewers and one reconnect. Worst timed receipt was 583 ms. Unplayed predictions settle for zero when an innings ends early. Public testing remains open |
 | M5 | Live Gemini moderation passed a local smoke test. Two WebSocket clients received only the approved message. Public verification pending |
-| M6 | Real Gemini commentary and current-innings questions tested locally. Try “Who is the top scorer?” or “What’s the score in the last over?” |
+| M6 | Try “Who is the top scorer?”, “How many runs in the last over?”, “Current partnership?” or “Bowling figures for Bhuvneshwar Kumar?” Player questions use the current innings. See [Gemini budget](BUILD_PLAN.md#gemini) |
 | M7 | Responsive interface, keyboard controls, status messages and recovery. Manual screen-reader review pending |
-| G2 | Real Gemini selected three verified highlights. During idle periods only the newest completed innings is queued for returning viewers |
-| PWA and voice | Offline scorecard tested locally. Voice input depends on browser support and consent. Real microphone test pending |
+| G2 | Gemini selects three verified highlights. Newly completed innings wait in PostgreSQL during idle periods and retry after failures |
+| PWA and voice | Offline reload restored both recent over groups locally. The participant confirmed live voice input on their device. Keyboard entry remains available if speech recognition is denied or unavailable |
 | G1 and wicket notifications | Out of scope |
 
 ## AI usage log
@@ -70,3 +72,5 @@ Submit by 27 Dec 2026, 11:59 PM IST. Review operations at results on 11 Jan 2027
 - Codex added the prediction lock and read-only chat state. Browser checks covered saved and rejected picks and missing moderation settings. Provider tests used a substitute for Gemini.
 - Codex reproduced the two Ask refusals and fixed quote handling, last-over scoring and repeated commentary requests. Real Gemini checks covered both questions, commentary and highlights. See [quota estimates and limits](BUILD_PLAN.md#gemini).
 - Codex redesigned the match centre and tested the compact layout, internal chat scrolling and floating Ask panel in Edge. Interaction tests used synthetic browser responses.
+- Codex measured database delays, reduced round trips per delivery and shared overlapping replay reads. [Run the feed checks](SETUP.md#measure-the-automatic-feed-with-supabase) against the automatic simulator.
+- Codex corrected historical innings endings and early prediction settlement, added Gemini request limits and checked moderation with synthetic text. A live model check exposed a false refusal. Direct scorecard questions now use zero model requests. Gemini confirms supported paraphrases such as “What happened in the last over?” The [verification log](ENGINEERING.md#25-dec-2026--replay-and-ask-regression-checks) records the trade-offs.
