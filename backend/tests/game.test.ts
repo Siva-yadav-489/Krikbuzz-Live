@@ -2,10 +2,10 @@ import { expect, it, vi } from "vitest"
 import { nextRow, publicBall, type Row } from "../src/modules/matches/game.js"
 import { points } from "@krikbuzz/shared"
 import { createAsk } from "../src/modules/ai/ask.js"
-import { gemini, highlights, writeLine } from "../src/modules/ai/gemini.js"
+import { gemini, highlights, requestBudget, writeLine } from "../src/modules/ai/gemini.js"
 import { liveMatch } from "../src/modules/matches/live.js"
 import type { MatchStore } from "../src/modules/matches/store.js"
-import { chatLimit, moderate } from "../src/modules/chat/moderation.js"
+import { chatLimit, chatModerator, moderate } from "../src/modules/chat/moderation.js"
 
 it("locks on a wide and continues the same over until six legal balls", () => {
   let row = nextRow("demo", undefined, "wide")
@@ -111,6 +111,33 @@ it("answers player, partnership and first-innings questions from the scorecard",
   expect(await ask("First innings score?", balls)).toContain("can’t answer")
   expect(await ask("First innings score?", [{ ...balls[0], innings: 2, target: 171 }])).toContain("170 runs")
   expect(await ask("How many runs did Nobody score?", balls)).toContain("can’t answer")
+})
+
+it("reserves requests for moderation and restores minute and day budgets", () => {
+  const allow = requestBudget()
+  for (let i = 0; i < 8; i++) expect(allow("summary", 0)).toBe(true)
+  expect(allow("summary", 0)).toBe(false)
+  expect(allow("ask", 0)).toBe(true)
+  expect(allow("commentary", 0)).toBe(true)
+  expect(allow("ask", 0)).toBe(false)
+  for (let i = 0; i < 5; i++) expect(allow("chat", 0)).toBe(true)
+  expect(allow("chat", 59_999)).toBe(false)
+  for (let i = 15; i < 500; i++) expect(allow("chat", i * 60_000)).toBe(true)
+  expect(allow("chat", 86_399_999)).toBe(false)
+  expect(allow("chat", 86_400_000)).toBe(true)
+})
+
+it("shares identical checks, expires results and never reuses moderation failures", async () => {
+  const generate = vi.fn().mockResolvedValue({ safe: true })
+  const check = chatModerator(generate)
+  await Promise.all([check("Great shot", 0), check("Great shot", 0)])
+  expect(await check("Great shot", 10)).toBe(true)
+  expect(generate).toHaveBeenCalledTimes(1)
+  generate.mockRejectedValueOnce(new Error("Quota"))
+  await expect(check("Great shot", 60000)).rejects.toThrow()
+  expect(await check("Great shot", 60001)).toBe(true)
+  expect(generate).toHaveBeenCalledTimes(3)
+  expect(await check("Great shot idiot", 60002)).toBe(false)
 })
 
 it("keeps direct answers available and retries a failed paraphrase check", async () => {

@@ -4,7 +4,7 @@ import { askSchema, chatSchema, predictionSchema } from "@krikbuzz/shared"
 import { requireUser } from "../../middleware/auth.js"
 import type { AuthService } from "../auth/auth.service.js"
 import { createAsk } from "../ai/ask.js"
-import { chatLimit, moderate } from "../chat/moderation.js"
+import { chatLimit, chatModerator } from "../chat/moderation.js"
 import type { Live } from "./live.js"
 
 export function cursor(raw: unknown) {
@@ -18,6 +18,7 @@ export function matchRoutes(auth: AuthService, live: Live) {
   const allow = chatLimit()
   const { store, generate, publish } = live
   const ask = createAsk(generate)
+  const moderate = chatModerator(generate)
   const authenticated = requireUser(auth)
   router.get("/", async (_req, res) => {
     res.json({ matches: [{ ...await store.snapshot(), aiConfigured: Boolean(generate) }] })
@@ -67,7 +68,7 @@ export function matchRoutes(auth: AuthService, live: Live) {
     if (!parsed.success) return res.status(400).json({ error: "Enter up to 300 characters." })
     if (!allow(res.locals.user.id)) return res.status(429).json({ error: "Five messages per ten seconds. Try again shortly." })
     const { text } = parsed.data
-    const safe = await moderate(text, generate).catch(() => null)
+    const safe = await moderate(text).catch(() => null)
     if (safe === null) return res.status(503).json({ error: "Moderation unavailable. Message was not sent." })
     if (!safe) return res.status(422).json({ error: "Please keep the chat respectful." })
     const message = await store.post(res.locals.user, text)

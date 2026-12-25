@@ -1,13 +1,30 @@
 import { z } from "zod"
 import { deliveryLabel, type Ball, type Outcome } from "@krikbuzz/shared"
 
-export type Generate = (instruction: string, data: unknown) => Promise<unknown>
+type Purpose = "chat" | "commentary" | "ask" | "summary"
+export type Generate = (instruction: string, data: unknown, purpose: Purpose) => Promise<unknown>
+
+// Local guard for this project's 15 RPM / 500 RPD plan. Count attempted calls,
+// including failures. Leave room for moderation as either limit approaches.
+export function requestBudget() {
+  let calls: number[] = []
+  return (purpose: Purpose, now = Date.now()) => {
+    calls = calls.filter(time => time > now - 86_400_000)
+    const minute = calls.filter(time => time > now - 60_000).length
+    const [rpm, daily] = purpose === "chat" ? [15, 500] : purpose === "summary" ? [8, 325] : [10, 400]
+    if (minute >= rpm || calls.length >= daily) return false
+    calls.push(now)
+    return true
+  }
+}
 
 export function gemini(): Generate | undefined {
   const key = process.env.GEMINI_API_KEY?.trim()
   const model = process.env.GEMINI_MODEL?.trim()
   if (!key || !model || !/^[\w.-]+$/.test(model)) return
-  return async (instruction, data) => {
+  const allow = requestBudget()
+  return async (instruction, data, purpose) => {
+    if (!allow(purpose)) throw new Error("Generation unavailable")
     const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
       method: "POST", redirect: "error", signal: AbortSignal.timeout(8000),
       headers: { "content-type": "application/json", "x-goog-api-key": key },
@@ -36,7 +53,7 @@ export async function writeLine(generate: Generate, ball: Ball) {
   const phrases = terms[outcome]
   const output = await generate(
     'Write one brief English cricket commentary line as {"line":"..."}. Use exactly one supplied phrase. You may add a prefix from "It’s", "That’s", "And that’s", "Make that", "Another delivery and" and punctuation only.',
-    { outcome, batRuns, extras, legal, wicket, phrases })
+    { outcome, batRuns, extras, legal, wicket, phrases }, "commentary")
   const { line } = z.object({ line: z.string().trim().min(1).max(90) }).parse(output)
   const words = line.toLowerCase().replaceAll("’", "'").replace(/[!.,?]+$/, "")
     .replace(/^(?:it's|that's|and that's|make that|another delivery and) /, "")
@@ -53,7 +70,7 @@ export async function highlights(generate: Generate, balls: Ball[]) {
     ...balls.filter(b => b.wicket || b.batRuns >= 4).map(b =>
       `${deliveryLabel(b)} · ${b.batter} ${b.wicket ? "lost their wicket" : "hit " + b.batRuns}.`),
   ]
-  const output = await generate('Pick the three most informative cricket highlights in order. Use three distinct zero-based indexes as {"indexes":[0,1,2]}.', facts)
+  const output = await generate('Pick the three most informative cricket highlights in order. Use three distinct zero-based indexes as {"indexes":[0,1,2]}.', facts, "summary")
   const { indexes } = z.object({ indexes: z.array(z.int().min(0).max(facts.length - 1)).length(3) }).parse(output)
   if (new Set(indexes).size !== 3) throw new Error("Duplicate highlight")
   return indexes.map(i => facts[i])

@@ -41,7 +41,7 @@ export function createAsk(generate?: Generate) {
     if (existing) return existing
     const check = generate(
       'Classify the cricket question as {"intent":"..."}. Return exactly one label: top (leading run scorer), lastOver (last completed over), score (current team total), partnership (current stand), or unsupported. "What happened in the last over?" means lastOver.',
-      { question },
+      { question }, "ask",
     ).then(output => {
       const matches = !!output && typeof output === "object" && "intent" in output && output.intent === intent
       if (!matches) checks.delete(question)
