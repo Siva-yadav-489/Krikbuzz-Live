@@ -5,6 +5,10 @@ import { App } from "./App"
 import { request } from "./api/client"
 import "./index.css"
 
+if (import.meta.env.PROD && "serviceWorker" in navigator) {
+  navigator.serviceWorker.register("/sw.js").catch(() => console.warn("Offline scorecard unavailable."))
+}
+
 function ApiStatus() {
   const [message, setMessage] = useState("Checking API…")
 
