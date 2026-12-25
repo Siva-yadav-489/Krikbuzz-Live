@@ -1,11 +1,11 @@
-import { useState, type FormEvent } from "react"
-import { Check, CircleUserRound, LockKeyhole, LogOut, RefreshCw, Send, Target, Trophy } from "lucide-react"
+import { useState } from "react"
+import { Check, ChevronDown, CircleUserRound, LockKeyhole, LogOut, RefreshCw, Target, Trophy } from "lucide-react"
 import { abbreviations, buckets, oversPerInnings, teams, type Ball, type Match, type WindowKey } from "@krikbuzz/shared"
 import { useMatch } from "../hooks/useMatch"
 import { type Account, useSend } from "../hooks/useSend"
 import { BallFeed, BallSymbol } from "./BallFeed"
 import { InningsHighlights } from "./InningsHighlights"
-import { Voice } from "./Voice"
+import { AskMatch, FanChat } from "./Chat"
 import { pickKey, PredictionResult } from "./PredictionResult"
 
 function Score({ last, balls }: { last: Ball; balls: Ball[] }) {
@@ -76,66 +76,22 @@ function Prediction({ next, account, current }: { next: WindowKey; account: Acco
   </section>
 }
 
-function Discussion({ ask, account, match }: { ask: boolean; account: Account; match: Match }) {
-  const readOnly = !ask && match.aiConfigured === false
-  const [text, setText] = useState("")
-  const [answer, setAnswer] = useState("")
-  const { busy, send, error } = useSend(account)
-  async function submit(event: FormEvent) {
-    event.preventDefault()
-    const result = await send(ask ? "ask" : "chat", ask ? { question: text } : { text })
-    if (result) {
-      setText("")
-      setAnswer(result.answer ?? "")
-    }
-  }
-  return <>
-      {ask ? <p className="hint mb-3">Ask about this innings. Try “Who is the top scorer?” or “How many runs in the last over?”</p> :
-      <div className="messages" role="log" aria-label="Recent fan messages">
-        {!match.chat.length && !readOnly && <p className="hint">Start the conversation about this match.</p>}
-        {match.chat.slice().reverse().map(m => <p key={m.id}><b>{m.name}</b> {m.text}</p>)}
-      </div>}
-    {readOnly ? <p className="chat-unavailable" role="status">
-      <LockKeyhole size={17} aria-hidden="true"/>
-      Fan chat is read-only while AI moderation is unavailable.
-    </p> : <form onSubmit={submit}>
-      <label htmlFor="question">{ask ? "Your question" : "Your message"}</label>
-      <div className="field">
-        <input id="question" value={text} disabled={busy} maxLength={300} required onChange={e => setText(e.target.value)}/>
-        <button className="p-3" disabled={busy || !text.trim()} aria-label={ask ? "Ask" : "Send"}><Send/></button>
-      </div>
-      {ask && <Voice onText={setText}/>}
-      <p role="status" className="my-3">{busy ? "Sending…" : error || answer}</p>
-      {match.aiConfigured && <p className="hint">{ask
-        ? "Gemini helps interpret supported questions."
-        : "Gemini checks messages for abuse before they appear."} Keep personal details private.</p>}
-    </form>}
-  </>
-}
-
-function FanZone({ match, account }: { match: Match; account: Account }) {
-  const [tab, choose] = useState("Standings")
-  return <aside>
-    {account.session && <PredictionResult userId={account.session.user.id} balls={match.balls}/>}
-    <Prediction account={account} next={match.next} current={match.balls.at(-1)}
-      key={pickKey(account.session?.user.id ?? "guest", match.next)}/>
-    <div className="switcher">
-      {["Standings", "Fan chat", "Ask the match"].map(name =>
-        <button key={name} aria-pressed={tab === name} onClick={() => choose(name)}>{name}</button>)}
+function Leaderboard({ match }: { match: Match }) {
+  const [open, setOpen] = useState(() => window.matchMedia("(min-width: 801px)").matches)
+  return <section className="panel leaderboard">
+    <h2><button className="panel-toggle" aria-expanded={open} aria-controls="ranks" onClick={() => setOpen(!open)}>
+      <Trophy size={18} fill="currentColor"/>Leaderboard<ChevronDown size={16}/>
+    </button></h2>
+    <div hidden={!open} id="ranks">
+      {!match.leaderboard.length && <p className="hint">Points appear at the end of each over.</p>}
+      <ol>{match.leaderboard.map((r, i) => <li className="rank" key={r.id}>
+        <span>{i + 1}</span> <b>{r.name}</b> <strong>{r.points} pts</strong>
+      </li>)}</ol>
     </div>
-    {tab === "Standings" ?
-      <section>
-        <h2 className="flex gap-2 items-center"><Trophy size={19}/>Leaderboard</h2>
-        {!match.leaderboard.length && <p className="hint mt-3">Predictions score at the end of each over.</p>}
-        <ol>{match.leaderboard.map((r, i) => <li className="rank" key={r.id}>
-          <span>{i + 1}</span> <b>{r.name}</b> <strong>{r.points} pts</strong>
-        </li>)}</ol>
-      </section> :
-      <Discussion key={tab + account.session?.user.id} ask={tab === "Ask the match"} match={match} account={account}/>}
-  </aside>
+  </section>
 }
 
-export function MatchCentre({ account }: { account: Account }) {
+export function MatchCentre({ account, chatKey }: { account: Account; chatKey: number }) {
   const { match, last, status, retry, history, loadOlder, collapse } = useMatch()
   const disconnected = status === "Offline" || status === "Reconnecting"
   const balls = match?.balls ?? (last ? [last] : [])
@@ -168,8 +124,15 @@ export function MatchCentre({ account }: { account: Account }) {
         {match?.summary && <InningsHighlights summary={match.summary}/>}
       </div>
       {match && <>
-        <FanZone match={match} account={account}/>
+        <aside>
+          <Prediction account={account} next={match.next} current={match.balls.at(-1)}
+            key={pickKey(account.session?.user.id ?? "guest", match.next)}/>
+          <FanChat match={match} account={account} key={chatKey}/>
+          <Leaderboard match={match}/>
+        </aside>
         <BallFeed match={match} history={history} loadOlder={loadOlder} collapse={collapse}/>
+        {account.session && <PredictionResult userId={account.session.user.id} balls={match.balls}/>}
+        <AskMatch account={account} configured={match.aiConfigured} key={chatKey}/>
       </>}
     </div>
   </main>

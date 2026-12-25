@@ -39,8 +39,8 @@ export function Voice({ onText }: { onText: (value: string) => void }) {
       setMessage("Voice unavailable. Type your question.")
     }
   }
-  return <div className="mt-3 text-sm">
-    <button type="button" onClick={listen} className="flex items-center gap-2 font-semibold text-primary"><Mic size={16}/> Use voice</button>
+  return <div className="voice">
+    <button type="button" onClick={listen}>Use voice <Mic size={17} fill="currentColor"/></button>
     <p role="status">{message}</p>
   </div>
 }

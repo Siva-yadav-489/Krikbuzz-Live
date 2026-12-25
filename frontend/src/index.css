@@ -219,16 +219,52 @@ details[open] summary svg:last-child, .panel-toggle[aria-expanded=true] svg:last
 .rank strong { margin-left: auto; white-space: nowrap; }
 #ranks { padding-inline: var(--pad); max-height: 280px; overflow: auto; }
 #ranks .hint { padding: 0 0 16px; }
-.switcher { margin-block: 1.4rem; justify-content: space-between; border-bottom: 1px solid #dae5df; }
-.switcher button { padding-block: .85rem; font-size: .9rem; font-weight: 640; color: #516960; border-bottom: 3px solid transparent; }
-.switcher [aria-pressed=true] { color: #076449; border-bottom-color: #076449; }
-.messages { max-height: 16rem; overflow-y: auto; margin-bottom: 1rem; overflow-wrap: anywhere; }
-
+.chat-stream { position: relative; border-block: 1px solid var(--rule); }
+.messages, .conversation { overflow-y: auto; overscroll-behavior: contain; overflow-wrap: anywhere; scrollbar-width: thin; }
+.messages { height: 248px; padding: 8px var(--pad); }
+.empty-chat { height: 100%; display: grid; place-content: center; justify-items: center; text-align: center; gap: 4px; color: var(--muted); font-size: 13px; }
+.empty-chat b { color: var(--foreground); font-size: 14px; margin-top: 6px; }
+.message { display: flex; align-items: flex-start; gap: 10px; padding-block: 7px; font-size: 13px; }
+.message p { min-width: 0; }
+.avatar { width: 28px; height: 28px; font-size: 12px; }
+time { color: var(--muted); font-size: 11px; margin-left: 4px; }
+.jump { position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%); background: white; border: 1px solid var(--rule); padding: 6px 10px; font-size: 12px; border-radius: 22px; }
+.composer { padding: 12px var(--pad); }
+.composer > p { margin-top: 6px; font-size: 12px; }
+.composer > p:empty { display: none; }
+.chat-unavailable { padding: 12px var(--pad); }
 .prompt, .field { border: 1px solid var(--rule); padding: 4px 4px 4px 12px; border-radius: 22px; }
 .prompt:focus-within, .field:focus-within { border-color: var(--muted); box-shadow: 0 0 0 2px var(--soft); }
 .prompt input, .field input { flex: 1; min-width: 0; }
 .prompt button, .ask-panel header button { height: 30px; width: 30px; border-radius: 50%; }
 .prompt button:disabled { color: var(--muted); background: var(--soft); opacity: 1; }
+
+.assistant { position: fixed; bottom: max(20px, env(safe-area-inset-bottom)); right: 24px; z-index: 9; }
+.ask-trigger { font-weight: 550; height: 44px; padding-inline: 18px; border-radius: 24px; box-shadow: 0 3px 10px #20212424; }
+.ask-panel {
+  position: absolute;
+  right: 0;
+  bottom: 56px;
+  width: min(368px, 100vw - 32px);
+  height: min(480px, 100dvh - 112px);
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 8px 36px #20212421;
+  overflow: auto;
+  animation: arrive .16s ease-out;
+}
+.ask-panel header { border-bottom: 1px solid var(--rule); }
+.ask-panel header button { margin-left: auto; }
+.ask-panel header button:hover { background: var(--soft); }
+.conversation { flex: 1; padding: var(--pad); min-height: 90px; }
+.suggestions { display: grid; justify-items: start; gap: 10px; }
+.suggestions button { text-align: left; font-weight: 450; }
+.question { margin-left: auto; width: fit-content; max-width: 90%; padding: 8px 12px; background: var(--soft); border-radius: 14px 14px 3px 14px; }
+.reply { display: flex; align-items: baseline; gap: 8px; margin: 14px 0 20px; }
+.ask-panel .composer { border-top: 1px solid var(--rule); }
+.voice { margin-top: 6px; font-size: 13px; }
+.voice button { margin-left: auto; min-height: 32px; font-weight: 600; gap: 6px; }
+.voice .lucide-mic { color: var(--live); }
 
 dialog { margin: auto; width: min(92%, 400px); padding: 36px 24px 24px; border-radius: var(--radius); color: inherit; }
 dialog::backdrop { background: #20212470; }
@@ -257,6 +293,9 @@ dialog h1 { font-size: 22px; letter-spacing: -.03em; }
   .brand img { width: 24px; }
   .workspace { grid-template-columns: 1fr; grid-template-rows: auto; margin-block: var(--gap); }
   aside { grid-area: auto; }
+  .assistant { inset-inline: 16px; width: fit-content; margin-inline: auto; bottom: max(16px, env(safe-area-inset-bottom)); }
+  .ask-trigger { height: 40px; font-size: 13px; padding-inline: 14px; }
+  .ask-panel { bottom: 52px; left: 50%; right: auto; translate: -50% 0; }
   .choices button { height: 36px; }
   .prompt input, .field input { font-size: 16px; }
 }

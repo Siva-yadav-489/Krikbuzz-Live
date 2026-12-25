@@ -7,6 +7,8 @@ import { MatchCentre } from "./components/MatchCentre"
 
 export function App() {
   const dialog = useRef<HTMLDialogElement>(null)
+  // Keep guest drafts through sign-in, but discard all chat state on sign-out.
+  const [chatKey, setChatKey] = useState(0)
   const [state, setState] = useState<SessionState>(() => {
     const token = sessionStorage.getItem(tokenKey)
     return token ? { status: "checking", token } : { status: "anonymous" }
@@ -34,11 +36,12 @@ export function App() {
   function signOut() {
     dialog.current?.close()
     sessionStorage.removeItem(tokenKey)
+    setChatKey(key => key + 1)
     setState({ status: "anonymous" })
   }
 
   return <>
-    <MatchCentre account={{
+    <MatchCentre chatKey={chatKey} account={{
       session: state.status === "signedIn" ? state.session : undefined,
       login: () => dialog.current?.showModal(),
       logout: signOut,
