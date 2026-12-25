@@ -2,3 +2,72 @@ import { z } from "zod"
 
 export const healthSchema = z.strictObject({ status: z.literal("ok") })
 export type HealthResponse = z.infer<typeof healthSchema>
+
+export const roleSchema = z.enum(["fan", "admin"])
+const email = z.string().trim().toLowerCase().max(254).pipe(z.email())
+const password = z.string().min(8).max(128)
+const name = z.string().trim().min(1).max(80)
+
+export const loginSchema = z.strictObject({ email, password })
+export const signupSchema = loginSchema.extend({ name })
+export const userSchema = z.strictObject({ id: z.uuid(), email, name, role: roleSchema })
+export const sessionSchema = z.strictObject({ token: z.string().min(1), user: userSchema })
+export const currentUserSchema = z.strictObject({ user: userSchema })
+
+export type Login = z.infer<typeof loginSchema>
+export type Signup = z.infer<typeof signupSchema>
+export type User = z.infer<typeof userSchema>
+export type Session = z.infer<typeof sessionSchema>
+
+export const outcomes = ["dot", "single", "double", "three", "four", "six", "wide", "noBall", "bye", "legBye", "wicket"] as const
+export type Outcome = typeof outcomes[number]
+export const teams = ["Mumbai Waves", "Delhi Falcons"] as const
+export const oversPerInnings = 5
+export const buckets = ["0-5", "6-10", "11+"] as const
+export const predictionSchema = z.strictObject({
+  cycle: z.int().positive().optional(), innings: z.int().min(1).max(2),
+  over: z.int().min(1).max(oversPerInnings), bucket: z.enum(buckets),
+})
+export type Prediction = z.infer<typeof predictionSchema>
+export const chatSchema = z.strictObject({ text: z.string().trim().min(1).max(300) })
+export const askSchema = z.strictObject({ question: z.string().trim().min(1).max(300) })
+
+export type WindowKey = { cycle: number; innings: number; over: number }
+export type Ball = WindowKey & {
+  type: "ball"
+  matchId: string
+  seq: number
+  time: number
+  batter: string
+  bowler: string
+  outcome: Outcome
+  batRuns: number
+  extras: number
+  legal: boolean
+  wicket: boolean
+  runs: number
+  wickets: number
+  legalBalls: number
+  overs: string
+  runRate: number | null
+  target: number | null
+  finished: boolean
+  next: WindowKey
+  commentary: string | null
+}
+export type Chat = { name: string; text: string; time: number; id: number }
+export type Rank = { id: string; name: string; points: number }
+export type Summary = { cycle: number; innings: number; highlights: string[] }
+export type Update = Ball | { type: "chat"; message: Chat } |
+  { type: "leaderboard"; leaderboard: Rank[] } |
+  { type: "commentary"; outcome: Outcome; commentary: string } |
+  { type: "summary"; summary: Summary }
+
+export type Match = {
+  id: string
+  balls: Ball[]
+  chat: Chat[]
+  leaderboard: Rank[]
+  summary: Summary | null
+  next: WindowKey
+}
