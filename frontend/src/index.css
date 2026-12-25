@@ -168,3 +168,12 @@ details { margin-bottom: 1rem; }
   .score .wrap > div:not(.total) { text-shadow: 0 1px 3px #083f35; }
   .over .result { text-shadow: none; }
 }
+
+summary { list-style: none; padding: 12px var(--pad); font-size: 14px; font-weight: 600; }
+summary::-webkit-details-marker { display: none; }
+summary span, .feed-over h3 small { color: var(--muted); font-weight: 400; font-size: 12px; }
+summary svg:last-child, .panel-toggle svg:last-child { margin-left: auto; color: var(--muted); transition: transform .16s; }
+details[open] summary svg:last-child, .panel-toggle[aria-expanded=true] svg:last-child { transform: rotate(180deg); }
+.highlights ul { list-style: disc; padding: 0 var(--pad) 12px calc(var(--pad) + 16px); }
+.highlights li { padding: 3px 0 3px 3px; font-size: 13px; }
+.lucide-sparkles { color: var(--gemini); fill: currentColor; }

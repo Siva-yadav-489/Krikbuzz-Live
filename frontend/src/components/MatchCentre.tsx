@@ -5,6 +5,7 @@ import { type Account, useSend } from "../hooks/useSend"
 import { useMatch } from "../hooks/useMatch"
 import { Voice } from "./Voice"
 import { BallFeed, BallSymbol } from "./BallFeed"
+import { InningsHighlights } from "./InningsHighlights"
 import { pickKey, PredictionResult } from "./PredictionResult"
 
 function Score({ last, balls }: { last: Ball; balls: Ball[] }) {
@@ -149,6 +150,9 @@ export function MatchCentre({ account }: { account: Account }) {
           <button onClick={retry} className="flex items-center gap-1"><RefreshCw size={15}/> Retry</button>
         </div>}
       </div>
+    </div>
+    <div className="wrap">
+        {match?.summary && <InningsHighlights summary={match.summary}/>}
     </div>
     {match && <div className="wrap workspace">
       <BallFeed match={match} history={history} loadOlder={loadOlder} collapse={collapse}/>

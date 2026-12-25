@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { type Ball, type Match } from "@krikbuzz/shared"
 import { groupOvers, merge } from "../src/hooks/useMatch"
 import { BallFeed, overRuns } from "../src/components/BallFeed"
+import { InningsHighlights } from "../src/components/InningsHighlights"
 
 function ball(seq: number, over: number, change: Partial<Ball> = {}): Ball {
   return {
@@ -32,7 +33,7 @@ it("separates repeated over numbers across innings and games", () => {
 })
 
 it("shows cricket delivery labels and hides sequence IDs in saved highlights and tooltips", () => {
-  const last = ball(3015, 9, { legalBalls: 54, runs: 72 })
+  const last = ball(3015, 9, { legalBalls: 54, runs: 72, commentary: "A single." })
   const match: Match = {
     id: "demo", balls: [last], chat: [], leaderboard: [], next: last.next,
     summary: { cycle: 1, innings: 1, highlights: [
@@ -42,8 +43,17 @@ it("shows cricket delivery labels and hides sequence IDs in saved highlights and
   const html = renderToStaticMarkup(createElement(BallFeed, {
     match, history: "initial", loadOlder: async () => {}, collapse: () => {},
   }))
-  expect(html).toContain("Rahul Tewatia hit 4.")
-  expect(html).toContain("8.6 · Rashid Khan hit 4.")
+  expect(html).not.toContain("<details")
+  const highlights = renderToStaticMarkup(createElement(InningsHighlights, { summary: match.summary! }))
+  expect(highlights).toContain("Innings highlights")
+  expect(highlights).toContain("<ul>")
+  expect(highlights.match(/<li>/g)).toHaveLength(3)
+  expect(highlights).toContain("Rahul Tewatia hit 4.")
+  expect(highlights).toContain("8.6 · Rashid Khan hit 4.")
+  expect(highlights).not.toContain("Ball #2971")
   expect(html).toContain("<small>8.6</small>")
+  expect(html).toContain('aria-label="AI commentary"')
+  expect(html).toContain("</svg>A single.")
+  expect(html).not.toContain(">AI<")
   expect(html).not.toMatch(/2971|3015|Ball #|Sequence/)
 })

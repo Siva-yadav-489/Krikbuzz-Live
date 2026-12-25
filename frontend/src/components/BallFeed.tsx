@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react"
-import { ChevronDown, ChevronUp } from "lucide-react"
+import { ChevronDown, ChevronUp, Sparkles } from "lucide-react"
 import { abbreviations, deliveryLabel, type Ball, type Match } from "@krikbuzz/shared"
 import { groupOvers, type useMatch } from "../hooks/useMatch"
 
@@ -34,14 +34,8 @@ export function BallFeed({ match, history, loadOlder, collapse }: Props) {
   }, [history, hasMore, loadOlder])
 
   const groups = groupOvers(match.balls).reverse()
-  return <section className="feed" aria-labelledby="feed-heading">
-    {match.summary && <details>
-      <summary>Highlights · Game {match.summary.cycle}, innings {match.summary.innings}</summary>
-      {/* Previously saved highlights have only a sequence ID, without an over label. */}
-      <ol>{match.summary.highlights.map((line, i) =>
-        <li key={i}>{line.replace(/^Ball #\d+ · /, "")}</li>)}</ol>
-    </details>}
-    <div className="flex items-center justify-between gap-2">
+  return <section className="panel feed" aria-labelledby="feed-heading">
+    <div className="feed-heading">
       <h2 id="feed-heading">Ball by ball</h2>
       {history !== "initial" && <button className="collapse-feed" disabled={history === "loading"}
         onClick={collapse}>Latest overs <ChevronUp size={16}/></button>}
@@ -57,7 +51,9 @@ export function BallFeed({ match, history, loadOlder, collapse }: Props) {
         <ol>{group.slice().reverse().map(b => <li key={b.seq} className="delivery">
           <small>{deliveryLabel(b)}</small>
           <BallSymbol ball={b}/>
-          <div><b>{b.bowler} to {b.batter}</b><p>{b.commentary ?? labels[b.outcome]}{b.commentary && <small className="ml-2">AI</small>}</p></div>
+          <div><b>{b.bowler} <span>to</span> {b.batter}</b>
+            <p>{b.commentary && <Sparkles size={13} role="img" aria-label="AI commentary"/>}{b.commentary ?? labels[b.outcome]}</p>
+          </div>
           <strong>{b.runs}/{b.wickets}</strong>
         </li>)}</ol>
       </section>
