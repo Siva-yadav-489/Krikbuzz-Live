@@ -74,7 +74,7 @@ GEMINI_API_KEY=replace_with_your_private_key
 GEMINI_MODEL=gemini-3.5-flash-lite
 ```
 
-Each chat message that passes local checks costs one model request. Ask reuses confirmed question classifications but recomputes the statistics. The first encounter with an uncached outcome can request commentary even without viewers. Retries and summaries wait for a match WebSocket connection. A health check alone does not trigger them.
+Identical chat text can reuse a moderation result for 60 seconds. Each distinct message that passes local checks needs a model request. Direct Ask questions use stored statistics. Try “What happened in the last over?” after six legal balls to test Gemini classification. Repeated paraphrases share confirmed classifications and recompute the statistics. The first encounter with an uncached outcome can request commentary even without viewers. Retries and summaries wait for a match WebSocket connection. A health check alone does not trigger them.
 
 ### Verify Ask, commentary and highlights
 
@@ -97,12 +97,38 @@ After a ten-second pause, send the local filter example six times within ten sec
 
 ## 4. Connect the hosts when ready
 
-- **Render** — Use [render.yaml](render.yaml) as a Blueprint with repository-root access. Confirm the free plan and enter the frontend origin as `CLIENT_URL`. If the Vercel hostname is unknown, keep the local default origin until the public hostname is available and update it then. The service readiness path is `/api/ready`. It needs authentication settings and all six tables. `/api/health` always returns the contest JSON from a running server. No migration runs automatically.
-- **Vercel** — Import the same repository with its root directory unchanged. [vercel.json](vercel.json) builds the frontend and shared package and publishes `frontend/dist`. Set `VITE_API_URL` to the HTTPS Render origin before building. Rebuild after changing public Vite variables. Keep private credentials solely in Render when their features need them.
-- **Authentication** — Render's Blueprint prompts for `DATABASE_URL` and generates its own signing secret. Set both manually if deploying without the Blueprint. Verify the exact frontend origin, JSON preflight and bearer requests from the deployed browser.
-- **Verify** — Load Vercel in incognito, confirm the API status and test signup and login. Test the Render URL as the single submission origin for the page, HTTP and WebSocket. The blueprint builds both apps. Leave `VITE_API_URL` and `VITE_WS_URL` empty on Render. Set Gemini keys in Render only.
+Both hosts should build the same reviewed commit on GitHub `main`. Local edits are invisible until pushed. Keep the repository root on both hosts so pnpm can resolve `shared/` and the single lockfile. Do not commit private env files, dependencies or build output.
 
-Never put secret values in either deployment manifest. See the [build plan](BUILD_PLAN.md) for performance and availability checks.
+**Before Render starts**, stop any local backend using the same database. The simulator writes even with no viewers. Keep just one running backend per database. Use a separate database for local development after launch. The existing Supabase project already has all three migrations. A fresh database needs the reviewed migrations in section 2.
+
+### Render
+
+In the [Render dashboard](https://dashboard.render.com/), select **New → Web Service**, connect the GitHub repository and choose `main`. Use a single [Node web service](https://render.com/docs/web-services) on the Free plan. Leave Root Directory empty. Choose Frankfurt for the existing [Ireland database](https://supabase.com/docs/guides/platform/regions) to minimize database round trips. Review the [available regions](https://render.com/docs/regions) before creation. The alternative [Blueprint](render.yaml) omits the region and [defaults to Oregon](https://render.com/docs/blueprint-spec). Use only one deployment method.
+
+| Setting | Value |
+|---|---|
+| Name | `krikbuzz-live` or an available variant |
+| Build Command | `pnpm install --frozen-lockfile --prod=false && pnpm build` |
+| Start Command | `cd backend && exec node dist/index.js --production` |
+| Health Check Path | `/api/ready` |
+| `DATABASE_URL` | Working private Supabase URI from `backend/.env` |
+| `JWT_SECRET` | Generate a private production secret with at least 32 random bytes using section 2 |
+| `GEMINI_API_KEY`, `GEMINI_MODEL` | Two separate settings matching the working backend configuration |
+| `CLIENT_URL` | Exact Vercel production origin without a path or trailing slash. If unknown, use `http://localhost:5173` temporarily and replace it after deploying Vercel |
+
+Let Render supply `PORT`. Leave both Vite URL variables unset on Render so the compiled page uses its own origin. The start command runs inside `backend/` for the Supabase certificate. Deploy, copy the actual HTTPS origin and check both `/api/health` and `/api/ready`.
+
+### Vercel
+
+In [Vercel](https://vercel.com/new), import the same repository and select the repository root (`./`). Choose **Other** as the framework preset. The root [vercel.json](vercel.json) specifies `pnpm install --frozen-lockfile`, `pnpm --filter frontend... run build` and output `frontend/dist`. See [build settings](https://vercel.com/docs/builds/configure-a-build).
+
+Set `VITE_API_URL` in Production to the actual Render origin, for example `https://your-service.onrender.com`. Omit `/api`. Leave `VITE_WS_URL` unset. The browser derives the secure WebSocket origin and adds `/ws` automatically. Vite variables become public at build time. Keep all secrets on Render. Redeploy Vercel after any public variable change.
+
+Deploy and copy the stable production domain. In Render → Environment, set `CLIENT_URL` to that HTTPS origin and save with a redeploy. The API and WebSocket check the exact origin. Temporary preview domains can differ.
+
+### Verify both URLs
+
+Open both domains in incognito. The Render origin should serve the app, `/api/health` with `{"status":"ok"}`, `/api/ready` with `{"status":"ready"}`, and `/api/matches` with the demo. On each page use DevTools → Network → WS to check the upgrade and increasing ball sequences. Repeat the signup, prediction, replay, chat and Ask checks below. The Render origin is the proposed single contest link because the required paths are on the same host. The Vercel build is a separate static frontend. Repeat the [public load checks](BUILD_PLAN.md#public-deployment-checks) before claiming hosted results. Review [Render Free sleep and usage limits](https://render.com/docs/free) before relying on continuous operation.
 
 ## 5. Exercise the match locally
 
@@ -121,9 +147,24 @@ $env:DATABASE_URL = 'postgresql://postgres@127.0.0.1:5432/krikbuzz_test'
 $env:TEST_DATABASE_URL = $env:DATABASE_URL
 pnpm --filter backend db:migrate
 pnpm test
-$env:TEST_CLIENTS = '250'
+$env:TEST_CLIENTS = '50'
 $env:TEST_BATCH = '50'
 pnpm --filter backend exec vitest run tests/live.test.ts --reporter=verbose
 ```
 
 Substitute your own local test port and database name. With no `TEST_DATABASE_URL`, the real database test is skipped. The test increases connections in groups of `TEST_BATCH`, waits for all clients and then checks ten deliveries, replay and a full cycle. Set both counts equal to test a connection burst.
+
+### Measure the automatic feed with Supabase
+
+Start one local backend with the usual private Supabase settings. Wait until the match is live. Use a second terminal at the repository root for the following checks. Leave the server running and avoid builds or code edits that would restart the development server.
+
+```sh
+pnpm --filter backend exec tsx scripts/load-feed.ts 51 75
+pnpm --filter backend exec tsx scripts/load-feed.ts 75 600
+```
+
+The arguments are total viewers and seconds. The script connects to loopback on port 3000 unless the shell sets `PORT`. It needs no database credentials. It opens sockets in groups of up to 50. One of the requested viewers disconnects halfway through for 5.5 seconds and resumes from its last sequence. The first command measures 50 continuous viewers plus one reconnect probe. The second measures 74 continuous viewers plus one reconnect probe.
+
+All sequences are checked against HTTP history. Latency includes persistence and reception on the same machine. The script fails for missing, duplicate or reordered deliveries, unexpected disconnects, live latency above one second or gaps above three seconds. See [measured results](BUILD_PLAN.md#capacity-evidence).
+
+The probe sends no predictions, simulated balls or chat. The running server still stores normal deliveries and can call Gemini while viewers are connected. Never point the write-based Vitest suite at Supabase.
