@@ -33,7 +33,8 @@ Paths in application rows are relative to the indicated directory. Update alongs
 | backend | `drizzle/0001_users.sql` creates the role type, users table and unique email index. `drizzle/meta/0001_snapshot.json` tracks the new schema and `drizzle/meta/_journal.json` orders the migration. |
 | backend | `src/modules/auth/auth.routes.ts` handles validation, statuses and failed attempts. `src/modules/auth/auth.service.ts` hashes passwords, verifies logins and signs and verifies tokens. `src/modules/auth/auth.repository.ts` queries users and limits the columns returned. |
 | backend | `src/middleware/auth.ts` checks bearer identity and permissions. `tests/auth.test.ts` exercises the HTTP contract, token expiry, concurrent signup, role changes, throttling, CORS and missing configuration. |
-| frontend | `src/api/auth.ts` sends requests and validates responses. `src/components/AuthForm.tsx` handles both forms, password visibility and feedback. `src/App.tsx` restores the tab session and owns the account dialog. `src/pitch.svg` is the original cricket illustration for the responsive header. |
+| frontend | `src/api/auth.ts` sends requests and validates responses. `src/components/AuthForm.tsx` handles both forms, password visibility and feedback. `src/App.tsx` restores the tab session, owns the account dialog and resets chat state on sign-out. |
+| frontend | `src/components/Chat.tsx` renders the live fan log and floating Ask panel. `src/hooks/useSend.ts` shares authenticated submission and error handling with predictions. |
 | Root | `SETUP.md` explains first tests, account setup and migrations. `vercel.json` specifies the frontend build and output. `render.yaml` configures the Node build, startup, health path and client origin. |
 | shared | `package.json` declares the private library and its exports. `tsconfig.json` emits ESM and types. `src/index.ts` defines public Zod inputs, auth, health, match types, predictions and event variants. |
 | frontend | `.env.example` describes the local proxy and public origins. `vite.config.ts` now reads only the frontend's development target. |
@@ -149,5 +150,30 @@ Use actual code and test evidence as each feature lands. Current answers below d
 
 - **G2 and M7** — Codex moved delivery formatting to `shared/src/index.ts` so `backend/src/modules/ai/gemini.ts` and `frontend/src/components/BallFeed.tsx` show the same cricket notation. The last delivery of the ninth over is 8.6 even when the scorecard shows 9.0. Sequence IDs remain available internally for replay and ordering.
 - **Saved highlights** — The feed omits the old sequence prefix when reading an existing summary and removes sequence tooltips. This preserves the recorded play without an extra history lookup or database rewrite. `backend/tests/game.test.ts` checks new highlight text. `frontend/tests/feed.test.ts` covers mixed formats and the sixth ball.
+
+### 25 Dec 2026 · Compact match centre
+
+- **M4 and M7** — Codex removed `frontend/src/pitch.svg` and replaced the illustrated header with both teams and a smaller score in `MatchCentre.tsx`. The previous innings total comes from the target minus one. The snapshot lacks the previous wicket count, so the row shows runs only. `index.css` uses neutral colors and consistent spacing. Prediction choices are 34 px tall on desktop and 36 px on mobile. `AuthForm.tsx`, `index.html`, `public/icon.svg` and `public/manifest.webmanifest` follow the same palette.
+- **M5 and M6** — Added `Chat.tsx` and `useSend.ts`. A fixed-height chat log leaves the composer visible. Fan Chat and Leaderboard start collapsed at widths up to 800 px to keep the feed near the score. Ask opens separately in the bottom right and retains up to 20 turns in memory. `App.tsx` preserves drafts during login and resets both chats on logout. `BallFeed.tsx` marks generated text with a leading sparkle and an accessible label. `tests/feed.test.ts` checks placement.
+- **Checks** — Six frontend tests, frontend type checking, lint and production build passed. Edge checks used live match data for layout and synthetic API and socket responses for scrolling, keyboard dismissal, login, draft retention, prediction lock and logout. No horizontal overflow at 320, 390, 768, 820 and 1024 px. Real microphone and screen-reader checks remain pending. Updated the README and architecture notes.
+
+### 25 Dec 2026 · Match colours and mobile controls
+
+- **M7** — Codex updated `public/icon.svg` with a red cricket ball. `MatchCentre.tsx` and `index.css` use an 8 px round red indicator only for Live and a 12% red sign-out background. The initials keep their team colours when the batting side changes. The palettes draw on [GT’s navy and gold](https://www.gujarattitansipl.com/static-assets/pdfs/GT_final_presentation-GHG_emissions_summary.pdf) and [RCB’s red and blue](https://www.royalchallengers.com/rcb-cricket-news/news/rcb-unveil-new-jersey-ahead-of-ipl-2024).
+- **M2 and M4** — The over strip and feed use the same eleven outcome colours. All retain numeric or letter labels. Prediction backgrounds use 10% opacity by default and 26% when selected. The lighter selection in `index.css` keeps a distinct border, dark text and a confirmation checkmark.
+- **Chat and voice** — Filled icons distinguish predictions, fan chat and standings. Blue sparkles identify AI. `Chat.tsx` and `Voice.tsx` use the updated icons. At widths up to 800 px the launcher and chat panel share a horizontal centre. The voice control sits on the right with its red microphone after the label. Updated the README directions.
+- **Verification** — Viewed the live match on desktop and mobile. Browser fixtures confirmed eleven distinct delivery backgrounds, the sign-out and prediction tints, selection locking and centred mobile controls. All six frontend tests, type checking, lint and the frontend production build passed.
+
+### 25 Dec 2026 · Live pulse and prediction notices
+
+- **M4 and M7** — In `frontend/src/index.css`, a soft ring pulses around the fixed 8 px Live dot every 1.8 seconds. It stays still during other connection states and when reduced motion is enabled. `PredictionResult.tsx` pairs the result text with a green check for an exact pick, an amber target for an adjacent pick or a rose cross for a miss. The light neutral surface keeps the details legible. Scoring and the seven-second dismissal timer are unchanged.
+
+### 25 Dec 2026 · Innings highlights below the scorecard
+
+- **G2 and M7** — Extracted the collapsible summary from `BallFeed.tsx` into `frontend/src/components/InningsHighlights.tsx`. `MatchCentre.tsx` and `index.css` group the panel with the scorecard so it stays directly below the score on desktop and mobile. The panel appears only when a summary exists and keeps its game and innings labels. Updated `frontend/tests/feed.test.ts` to verify saved highlights separately and the README to describe the new location.
+
+### 25 Dec 2026 · Highlights and account controls
+
+- **M7** — `InningsHighlights.tsx` uses an unordered list for three independent facts. `frontend/tests/feed.test.ts` checks the list structure. `MatchCentre.tsx` separates the display name from the sign-out action. `index.css` shows bullet markers, truncates long names and hides the button text at 800 px and below. The icon retains the accessible name “Sign out”.
 
 For every feature or fix, append a dated entry with requirement ID, commit or PR, behavior, files added or changed and purpose, decision, alternatives, trade-offs, AI contribution, verification and remaining limits. Record actual failures and fixes. Update the inventory, README status and AI log, architecture and measured results in the same change. Keep credentials and personal data out of examples.

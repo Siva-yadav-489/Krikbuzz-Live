@@ -31,9 +31,11 @@ On a fresh checkout, copy [backend/.env.example](backend/.env.example) to `backe
 
 The demo uses the [starting XIs from the 31 May 2026 IPL final](https://www.tribuneindia.com/news/sports/ipl-2026-royal-challengers-bengaluru-wins-toss-opts-to-field-vs-gujarat-titans-in-final/amp). Gujarat Titans bat first against Royal Challengers Bengaluru. The simulation generates its own deliveries and scores.
 
-Open the scorecard without signing in. The current and previous overs are visible by default. Select **Load previous over** to enable infinite scroll and **Latest overs** to return to the live view. When you pick a range, all three options lock for that over. A checkmark confirms the saved range. When the predicted over begins, the card keeps your pick visible and opens the next prediction. After a predicted over ends, a seven-second notice shows the pick, actual runs and points.
+Open the scorecard without signing in. Expand **Innings highlights** just below it to see the latest available summary. The current and previous overs are visible by default. Select **Load previous over** to enable infinite scroll and **Latest overs** to return to the live view. When you pick a range, all three options lock for that over. A checkmark confirms the saved range. When the predicted over begins, the card keeps your pick visible and opens the next prediction. After a predicted over ends, a seven-second notice shows the pick, actual runs and points.
 
-Choose **Sign in → Create account** to try predictions, chat and Ask. No hosted test logins have been seeded. Admin roles require a trusted database operator. Gemini requires two [private backend settings](SETUP.md#3-connect-gemini). Without them, score events have plain outcome labels, fan chat is read-only, supported questions use deterministic answers and highlights are unavailable.
+Choose **Sign in → Create account** to try predictions, chat and Ask. Expand **Fan chat** or **Leaderboard** on smaller screens. Scroll up in chat to read earlier messages and select **Latest** to resume following. Open **Ask AI the match** at the bottom right on desktop or bottom centre on mobile for typed or voice questions. Escape closes it. A blue sparkle before a commentary line identifies AI text.
+
+No hosted test logins have been seeded. Admin roles require a trusted database operator. Gemini requires two [private backend settings](SETUP.md#3-connect-gemini). Without them, score events have plain outcome labels, fan chat is read-only, supported questions use deterministic answers and highlights are unavailable.
 
 ## Contest and progress
 
@@ -67,3 +69,4 @@ Submit by 27 Dec 2026, 11:59 PM IST. Review operations at results on 11 Jan 2027
 - Codex updated the demo rosters, corrected timer drift and implemented over history and prediction feedback. Browser checks used the running feed and a separate local database with test accounts.
 - Codex added the prediction lock and read-only chat state. Browser checks covered saved and rejected picks and missing moderation settings. Provider tests used a substitute for Gemini.
 - Codex reproduced the two Ask refusals and fixed quote handling, last-over scoring and repeated commentary requests. Real Gemini checks covered both questions, commentary and highlights. See [quota estimates and limits](BUILD_PLAN.md#gemini).
+- Codex redesigned the match centre and tested the compact layout, internal chat scrolling and floating Ask panel in Edge. Interaction tests used synthetic browser responses.
