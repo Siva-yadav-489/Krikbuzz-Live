@@ -2,7 +2,7 @@ import { useEffect, useState } from "react"
 import type { Ball, Match, Update } from "@krikbuzz/shared"
 import { request } from "../api/client"
 
-const cacheKey = "krikbuzz.lastScore"
+const cacheKey = "krikbuzz.lastScore.ipl2026-final"
 function cached(): Ball | null {
   try {
     return JSON.parse(localStorage.getItem(cacheKey) ?? "null")

@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react"
 import { ArrowRight, LogOut, RefreshCw, Send, Trophy } from "lucide-react"
-import { buckets, oversPerInnings, teams, type Ball, type Match, type Session, type WindowKey } from "@krikbuzz/shared"
+import { abbreviations, buckets, oversPerInnings, teams, type Ball, type Match, type Session, type WindowKey } from "@krikbuzz/shared"
 import { ApiError, request } from "../api/client"
 import { useMatch } from "../hooks/useMatch"
 import { Voice } from "./Voice"
@@ -20,9 +20,10 @@ function symbol(b: Ball) {
 function Score({ last, balls }: { last: Ball; balls: Ball[] }) {
   const { innings, runs, wickets, target, finished } = last
   const margin = target === null ? 0 : runs - target + 1
-  const detail = target === null ? finished ? `Delhi need ${runs + 1} to win` : "Mumbai batting first" :
-    finished ? margin === 0 ? "Match tied" : margin > 0 ? "Delhi win" : `Mumbai win by ${-margin} runs` :
-    `Delhi need ${target - runs} from ${oversPerInnings * 6 - last.legalBalls} balls`
+  const [first, chasing] = abbreviations
+  const detail = target === null ? finished ? `${chasing} need ${runs + 1} to win` : `${first} batting first` :
+    finished ? margin === 0 ? "Match tied" : margin > 0 ? `${chasing} win` : `${first} win by ${-margin} runs` :
+    `${chasing} need ${target - runs} from ${oversPerInnings * 6 - last.legalBalls} balls`
   return <>
     <h1>{teams[innings - 1]}</h1>
     <div className="total" aria-live="polite" aria-atomic="true">
@@ -141,7 +142,7 @@ export function MatchCentre({ account }: { account: Account }) {
     </header>
     <div className="score">
       <div className="wrap">
-        <div className="eyebrow"><b role="status">{status}</b> · Mumbai v Delhi · T5 demo</div>
+        <div className="eyebrow"><b role="status">{status}</b> · {abbreviations.join(" v ")} · IPL 2026 final · Simulation</div>
         {last ? <Score last={last} balls={balls}/> : <h1>{disconnected ? "Score unavailable" : "Waiting for the first ball…"}</h1>}
         {disconnected && <div className="mt-4 flex gap-4 items-center text-sm">
           {last && <span>Last update {new Date(last.time).toLocaleString()}</span>}

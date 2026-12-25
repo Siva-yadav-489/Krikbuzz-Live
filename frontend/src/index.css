@@ -138,7 +138,7 @@ details { margin-bottom: 1rem; }
 @media (max-width: 560px) {
   .score .wrap { background-image: linear-gradient(90deg, #083f35 44%, #083f3530 87%, #083f35), url("./pitch.svg"); background-position: center, right center; background-size: cover, auto 100%; }
   .match-detail { max-width: 58%; }
-  .score h1 { font-size: 1.5rem; }
+  .score h1 { font-size: 1.5rem; max-width: 54%; }
   .total { font-size: 3.85rem; }
   .total small { font-size: 1rem; }
   .score .wrap > div:not(.total) { text-shadow: 0 1px 3px #083f35; }

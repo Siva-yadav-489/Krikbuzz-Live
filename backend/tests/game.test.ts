@@ -17,10 +17,24 @@ it("locks on a wide and continues the same over until six legal balls", () => {
 
 it("resets innings totals on a chase and keeps sequence through the loop", () => {
   let row: Row | undefined
-  for (let i = 0; i < 30; i++) row = nextRow("demo", row, "dot")
+  for (let i = 0; i < 120; i++) row = nextRow("demo", row, "dot")
+  expect(publicBall(row!)).toMatchObject({ finished: true, overs: "20.0" })
   row = nextRow("demo", row, "single")
-  expect(publicBall(row)).toMatchObject({ target: 1, finished: true, seq: 31, innings: 2 })
-  expect(nextRow("demo", row, "dot")).toMatchObject({ cycle: 2, innings: 1, seq: 32, runs: 0, target: null })
+  expect(publicBall(row)).toMatchObject({ target: 1, finished: true, seq: 121, innings: 2 })
+  expect(nextRow("demo", row, "dot")).toMatchObject({ cycle: 2, innings: 1, seq: 122, runs: 0, target: null })
+})
+
+it("opens with GT facing RCB and rotates five bowlers over a full T20 innings", () => {
+  let row = nextRow("demo", undefined, "dot")
+  expect(publicBall(row)).toMatchObject({ batter: "Sai Sudharsan", bowler: "Bhuvneshwar Kumar" })
+  const spells = new Map<string, number>()
+  for (let i = 0; i < 120; i++) {
+    const { bowler } = publicBall(row)
+    spells.set(bowler, (spells.get(bowler) ?? 0) + 1)
+    row = nextRow("demo", row, "dot")
+  }
+  expect([...spells.values()]).toEqual([24, 24, 24, 24, 24])
+  expect(publicBall(row)).toMatchObject({ batter: "Virat Kohli", bowler: "Mohammed Siraj" })
 })
 
 it("rotates strike for odd runs and replaces a dismissed batter", () => {
@@ -51,7 +65,7 @@ it("answers only supported questions from recorded facts and excludes extras", a
   const wide = nextRow("demo", undefined, "wide")
   const balls = [publicBall(wide), publicBall(nextRow("demo", wide, "four"))]
   const generate = vi.fn(async () => ({ intent: "top", answer: "999" }))
-  expect(await answer("Who is the top scorer?", balls, generate)).toContain("Arun · 4")
+  expect(await answer("Who is the top scorer?", balls, generate)).toContain("Sai Sudharsan · 4")
   expect(await answer("Who will win?", balls, generate)).toContain("can’t answer")
   expect(generate).toHaveBeenCalledTimes(1)
   expect(await answer("Current score?", balls, generate)).toContain("can’t answer")
@@ -65,7 +79,7 @@ it("rejects invented commentary and requires three distinct highlights", async (
   await expect(highlights(async () => ({ indexes: [0,0,1] }), [ball])).rejects.toThrow()
   const result = await highlights(async () => ({ indexes: [0,1,3] }), [ball])
   expect(result).toHaveLength(3)
-  expect(result[2]).toContain("Arun hit 4")
+  expect(result[2]).toContain("Sai Sudharsan hit 4")
 })
 
 it("uses the REST response envelope and rejects HTTP failures without leaking the key", async () => {
@@ -83,6 +97,32 @@ it("uses the REST response envelope and rejects HTTP failures without leaking th
   } finally {
     vi.unstubAllEnvs()
     vi.unstubAllGlobals()
+  }
+})
+
+it("includes database latency in the 2.5-second simulation interval", async () => {
+  vi.useFakeTimers()
+  const started = Date.now()
+  const times: number[] = []
+  const store = {
+    async advance() {
+      // Lock and read the latest delivery before recording the new timestamp.
+      await new Promise(resolve => setTimeout(resolve, 600))
+      const row = nextRow("demo", undefined, "dot")
+      await new Promise(resolve => setTimeout(resolve, 300))
+      return { row, settled: false }
+    },
+    ball: publicBall,
+  } as unknown as MatchStore
+  const live = liveMatch(store, () => times.push(Date.now() - started))
+  try {
+    const firstTick = live.start()
+    await vi.advanceTimersByTimeAsync(6000)
+    await firstTick
+    expect(times).toEqual([900, 3400, 5900])
+  } finally {
+    live.stop()
+    vi.useRealTimers()
   }
 })
 

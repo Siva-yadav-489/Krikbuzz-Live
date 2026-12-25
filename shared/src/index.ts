@@ -21,8 +21,9 @@ export type Session = z.infer<typeof sessionSchema>
 
 export const outcomes = ["dot", "single", "double", "three", "four", "six", "wide", "noBall", "bye", "legBye", "wicket"] as const
 export type Outcome = typeof outcomes[number]
-export const teams = ["Mumbai Waves", "Delhi Falcons"] as const
-export const oversPerInnings = 5
+export const teams = ["Gujarat Titans", "Royal Challengers Bengaluru"] as const
+export const abbreviations = ["GT", "RCB"] as const
+export const oversPerInnings = 20
 export const buckets = ["0-5", "6-10", "11+"] as const
 export const predictionSchema = z.strictObject({
   cycle: z.int().positive().optional(), innings: z.int().min(1).max(2),

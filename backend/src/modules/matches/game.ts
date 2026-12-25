@@ -3,9 +3,16 @@ import type { deliveries } from "../../db/schema.js"
 import { applyDelivery, scorecard, startInnings } from "./scorecard.js"
 
 export type Row = typeof deliveries.$inferSelect
+// Starting XIs from the 2026 IPL final. The bowling rotation and outcomes are simulated.
 const players = [
-  ["Arun", "Kabir", "Rohan", "Neel", "Kiran", "Dev", "Adi", "Mohit", "Yash", "Jay", "Vijay"],
-  ["Aman", "Vikram", "Suraj", "Nikhil", "Harsh", "Ravi", "Ishan", "Raj", "Kunal", "Dhruv", "Varun"],
+  ["Sai Sudharsan", "Shubman Gill", "Jos Buttler", "Washington Sundar", "Rahul Tewatia",
+    "Nishant Sindhu", "Jason Holder", "Rashid Khan", "Kagiso Rabada", "Arshad Khan", "Mohammed Siraj"],
+  ["Virat Kohli", "Devdutt Padikkal", "Rajat Patidar", "Jitesh Sharma", "Tim David",
+    "Krunal Pandya", "Romario Shepherd", "Bhuvneshwar Kumar", "Jacob Duffy", "Josh Hazlewood", "Rasikh Salam Dar"],
+]
+const bowlingOrder = [
+  [10, 8, 9, 6, 7],
+  [7, 9, 8, 5, 10],
 ]
 const bat: Partial<Record<Outcome, number>> = { single: 1, double: 2, three: 3, four: 4, six: 6 }
 const chances: Outcome[] = [
@@ -56,10 +63,12 @@ export function publicBall(row: Row, commentary: string | null = null): Ball {
   const { matchId, cycle, innings, over, time, seq, outcome, target, runs, wickets, legalBalls } = row
   const { overs, runRate } = scorecard({ lastSeq: seq, runs, wickets, legalBalls })
   const { batRuns, wides, noBalls, byes, legByes, wicket } = facts(outcome)
+  const fielding = 2 - innings
+  const rotation = bowlingOrder[fielding]
   return {
     type: "ball", matchId, cycle, innings, over, time, seq, outcome, target, runs, wickets, legalBalls,
     overs, runRate, wicket, batRuns, extras: wides + noBalls + byes + legByes, legal: !wides && !noBalls,
-    batter: players[innings - 1][row.striker], bowler: players[2 - innings][10 - (over - 1) % 4],
+    batter: players[innings - 1][row.striker], bowler: players[fielding][rotation[(over - 1) % rotation.length]],
     finished: ended(row), next: nextWindow(row), commentary,
   }
 }

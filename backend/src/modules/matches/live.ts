@@ -51,12 +51,14 @@ export function liveMatch(store: MatchStore, publish: Publish, generate?: Genera
   }
 
   async function loop() {
+    // Include lock acquisition, the latest delivery read and the commit in one interval.
+    const started = performance.now()
     let wait = 500
     try {
       const ball = await tick()
       // A manual delivery may land just before our regular timer. Recheck
       // promptly if another writer already advanced the stream.
-      if (ball) wait = Math.max(100, ball.time + 2500 - Date.now())
+      if (ball) wait = Math.max(100, 2500 - (performance.now() - started))
     } catch {
       console.error("Demo delivery failed. Retrying on the next tick.")
     }

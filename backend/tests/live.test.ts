@@ -101,7 +101,7 @@ it.skipIf(!url)("checks the migrated match API, concurrency, restart and socket 
     expect((await restored.snapshot()).chat).toHaveLength(4)
     // Finish two innings without waiting for the normal 2.5-second timer.
     let last = await restored.latest()
-    for (let i = 0; i < 160 && last?.cycle === 1; i++) {
+    for (let i = 0; i < 400 && last?.cycle === 1; i++) {
       await live.tick(true)
       last = await restored.latest()
     }
