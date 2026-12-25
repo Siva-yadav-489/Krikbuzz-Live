@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 1000" fill="none">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#083f35"/><stop offset=".56" stop-color="#117058"/><stop offset="1" stop-color="#94d291"/>
+    </linearGradient>
+    <linearGradient id="wood">
+      <stop stop-color="#b6733d"/><stop offset=".36" stop-color="#eeb974"/><stop offset=".88" stop-color="#fff0b8"/>
+    </linearGradient>
+    <radialGradient id="leather" cx=".75" cy=".22" r=".83">
+      <stop stop-color="#ff936c"/><stop offset=".42" stop-color="#fc5034"/><stop offset=".76" stop-color="#cd2521"/><stop offset="1" stop-color="#7b1821"/>
+    </radialGradient>
+    <pattern id="crowd" width="23" height="14" patternUnits="userSpaceOnUse">
+      <circle cx="5" cy="4" r="1.8" fill="#e9edaa"/><circle cx="16" cy="11" r="1.8" fill="#b8f3d5"/>
+    </pattern>
+    <g id="stump">
+      <rect width="25" height="260" rx="4" fill="url(#wood)"/>
+      <path d="M0 20h25M0 28h25M0 195h25M0 203h25" stroke="#084c40" stroke-width="4"/>
+    </g>
+    <path id="seam" d="M0 -129C-78 -61 -78 61 0 129"/>
+  </defs>
+  <path fill="url(#sky)" d="M0 0h800v1000H0z"/>
+  <g stroke="#a3dfac" opacity=".25">
+    <circle cx="478" cy="566" r="362"/>
+    <circle cx="478" cy="566" r="398" stroke-dasharray="3 12"/>
+    <circle cx="478" cy="566" r="440"/>
+  </g>
+  <circle cx="478" cy="566" r="304" fill="#dafa70"/>
+  <path d="M0 526Q400 708 800 526V766H0Z" fill="#0d5445"/>
+  <path d="M0 541Q400 723 800 541V732H0Z" fill="url(#crowd)" opacity=".45"/>
+  <path d="M0 625Q400 729 800 625" stroke="#142f31" stroke-width="20"/>
+  <ellipse cx="400" cy="955" rx="860" ry="270" fill="#419857"/>
+  <path d="M0 717L270 690 0 967ZM800 717L550 690 800 967ZM383 685H435L515 1000H260Z" fill="#287f4b"/>
+  <path d="M-50 1000L289 709H443L730 1000Z" fill="#e3b875"/>
+  <path d="M-50 1000L289 709H377L270 1000Z" fill="#c99456"/>
+  <path d="M80 885H604M173 950L233 810M525 950L477 810" stroke="#ffefc7" stroke-width="6"/>
+  <path fill="#664124" opacity=".55" d="M340 848H473L200 956H39Z"/>
+  <g transform="translate(335 590)">
+    <use href="#stump"/><use href="#stump" x="55"/><use href="#stump" x="110"/>
+    <path d="M10 -3H123" stroke="#d88a49" stroke-width="8"/>
+    <path d="M17 -4H58M75 -4H116" stroke="#ffe5a7" stroke-width="13"/>
+  </g>
+  <path d="M-54 136Q80 362 417 418M-44 211Q76 382 376 440" stroke="#f4ffcb" stroke-width="3" opacity=".75"/>
+  <g transform="translate(467 437) rotate(-36)">
+    <circle r="130" fill="url(#leather)"/>
+    <use href="#seam" stroke="#5f1519" stroke-width="8"/>
+    <use href="#seam" stroke="#ff9160" stroke-width="3"/>
+    <g stroke="#fff5ca" stroke-width="4" stroke-dasharray="5 5">
+      <use href="#seam" transform="translate(-18 0) scale(1 .98)"/>
+      <use href="#seam" transform="translate(-9 0) scale(1 .99)"/>
+      <use href="#seam" x="10"/><use href="#seam" x="19"/>
+    </g>
+    <path d="M40 -102Q83 -86 99 -36" stroke="#ffa88e" stroke-width="8" stroke-linecap="round" opacity=".6"/>
+  </g>
+</svg>

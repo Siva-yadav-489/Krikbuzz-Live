@@ -1,7 +1,8 @@
 import { healthSchema } from "@krikbuzz/shared"
 import { useEffect, useState } from "react"
 import { createRoot } from "react-dom/client"
-import { Badge } from "@/components/ui/badge"
+import { App } from "./App"
+import { request } from "./api/client"
 import "./index.css"
 
 function ApiStatus() {
@@ -9,29 +10,38 @@ function ApiStatus() {
 
   useEffect(() => {
     const controller = new AbortController()
-    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(10000)])
-    const origin = import.meta.env.VITE_API_URL || window.location.origin
+    let retry: number | undefined
+    let pending = false
     async function checkHealth() {
+      if (pending) return
+      pending = true
+      window.clearTimeout(retry)
       try {
-        const response = await fetch(new URL("/api/health", origin), { signal })
-        if (!response.ok) throw new Error("Health check failed")
-        healthSchema.parse(await response.json())
+        healthSchema.parse(await request("/api/health", { signal: controller.signal }))
         setMessage("API connected")
       } catch {
-        if (!controller.signal.aborted) setMessage("API unavailable")
+        if (controller.signal.aborted) return
+        setMessage("API unavailable")
+        retry = window.setTimeout(checkHealth, 15000)
+      } finally {
+        pending = false
       }
     }
     void checkHealth()
-    return () => controller.abort()
+    window.addEventListener("online", checkHealth)
+    return () => {
+      controller.abort()
+      window.clearTimeout(retry)
+      window.removeEventListener("online", checkHealth)
+    }
   }, [])
 
-  return <p role="status" className="text-sm">{message}</p>
+  return <p role="status" className="api-status">{message}</p>
 }
 
 createRoot(document.getElementById("root")!).render(
-  <main className="grid min-h-screen place-content-center justify-items-center gap-4">
-    <Badge>Cricket match centre</Badge>
-    <h1 className="text-5xl font-bold tracking-tight">Krikbuzz-Live</h1>
+  <>
+    <App />
     <ApiStatus />
-  </main>
+  </>
 )

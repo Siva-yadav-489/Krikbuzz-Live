@@ -19,4 +19,128 @@
 
 body {
   @apply bg-background text-foreground;
+  font-family: "Segoe UI", system-ui, sans-serif;
+}
+
+.brand {
+  font-size: 1.9rem;
+  letter-spacing: -.065em;
+  font-weight: 850;
+  font-style: italic;
+  color: white;
+}
+.brand span { color: #dafa70; margin-left: .18em; }
+h1 { font-size: clamp(2rem, 3vw, 2.6rem); font-weight: 730; line-height: 1.12; letter-spacing: -.05em; }
+label { font-weight: 600; font-size: .9rem; }
+.field {
+  display: flex;
+  align-items: center;
+  margin-top: .45rem;
+  border: 1px solid #cbd6d3;
+  border-radius: .7rem;
+  padding-left: .95rem;
+  color: #587168;
+}
+.field:focus-within { border-color: var(--primary); box-shadow: 0 0 0 3px #07644920; }
+.field svg { width: 18px; height: 18px; }
+.field input {
+  flex: 1;
+  min-width: 0;
+  height: 3.2rem;
+  padding-inline: .8rem;
+  outline: none;
+  color: var(--foreground);
+}
+.field input::placeholder { color: #687c75; }
+button { cursor: pointer; }
+button:focus-visible { outline: 3px solid #348267; outline-offset: 4px; }
+.action {
+  display: flex;
+  gap: .75rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: .7rem;
+  background: var(--primary);
+  color: white;
+  min-height: 3.25rem;
+  font-weight: 650;
+}
+.action:hover { background: #054d39; }
+button:disabled { opacity: .65; cursor: wait; }
+
+body { background: #fff; }
+dialog { margin: auto; width: min(92%, 430px); padding: 3rem 1.75rem 2rem; border-radius: 18px; color: inherit; }
+dialog::backdrop { background: #06271ed1; }
+.wrap { width: min(1080px, 90%); margin: auto; }
+.mast { background: #062e27; color: white; }
+.mast .wrap, .mast button { display: flex; align-items: center; justify-content: space-between; gap: .65rem; }
+.mast .wrap { min-height: 76px; }
+.mast button { font-size: .9rem; font-weight: 650; }
+.mast button span { overflow: hidden; max-width: 12rem; text-overflow: ellipsis; white-space: nowrap; color: #dafa70; }
+.score { color: white; background: #083f35; }
+.score .wrap {
+  padding-block: 2.1rem;
+  background: linear-gradient(90deg, #083f35 42%, transparent 73%, transparent 91%, #083f35), url("./pitch.svg") right 44% / 53% auto no-repeat;
+}
+.eyebrow { font-size: .76rem; font-weight: 700; letter-spacing: .085em; text-transform: uppercase; margin-bottom: .8rem; }
+.eyebrow b { color: #dafa70; }
+.total { font-size: clamp(4.8rem, 8vw, 6.2rem); font-weight: 770; line-height: 1; letter-spacing: -.065em; margin: .5rem 0 1rem; }
+.total span { color: #dafa70; }
+.total small { font-size: 1.3rem; letter-spacing: -.01em; color: #c0dfd3; font-weight: 550; }
+.over { display: flex; flex-wrap: wrap; gap: .5rem; max-width: 60%; align-items: center; margin-top: 1.7rem; font-size: .87rem; font-weight: 620; }
+.over > span:first-child { margin-right: .5rem; }
+.result { display: inline-grid; place-items: center; width: 2.2rem; height: 2.2rem; border-radius: 50%; font-weight: 720; color: #134334; background: #edf4ef; }
+.over .result { width: 1.8rem; height: 1.8rem; }
+.four { background: #dafa70; }
+.six { background: #81e1bf; }
+.wicket { color: white; background: #b63737; }
+.workspace { display: grid; grid-template-columns: 1.5fr 1fr; gap: 4rem; padding-block: 2rem; }
+.workspace > * { min-width: 0; }
+h2 { font-size: 1.4rem; font-weight: 720; letter-spacing: -.04em; }
+.hint, .delivery p, .delivery small, .api-status { color: #516960; font-size: .87rem; }
+.feed > ol { margin-top: 1.25rem; }
+.delivery, .rank { display: grid; grid-template-columns: 4.5rem 2.8rem 1fr auto; gap: .55rem; padding-block: .95rem; border-top: 1px solid #dae5df; align-items: center; }
+.delivery { animation: arrive .25s ease-out; }
+.delivery strong { font-variant-numeric: tabular-nums; }
+.rank { grid-template-columns: 2rem 1fr auto; overflow-wrap: anywhere; }
+.rank strong { color: #076449; }
+.predict { background: #eef6ee; border-radius: 1rem; padding: 1.4rem; }
+.predict .eyebrow { color: #076449; margin-bottom: .4rem; }
+.choices, .switcher { display: flex; gap: .65rem; }
+.choices { margin-block: 1rem; }
+.choices button { flex: 1; padding-block: .8rem; font-weight: 700; border: 1px solid #bfd1c6; border-radius: .55rem; background: white; }
+.choices button:hover, .choices [aria-pressed=true] { color: white; background: #076449; }
+.switcher { margin-block: 1.4rem; justify-content: space-between; border-bottom: 1px solid #dae5df; }
+.switcher button { padding-block: .85rem; font-size: .9rem; font-weight: 640; color: #516960; border-bottom: 3px solid transparent; }
+.switcher [aria-pressed=true] { color: #076449; border-bottom-color: #076449; }
+.messages { max-height: 16rem; overflow-y: auto; margin-bottom: 1rem; overflow-wrap: anywhere; }
+.messages p, details li { padding-block: .5rem; }
+.messages b, summary { color: #076449; }
+summary { font-weight: 650; cursor: pointer; }
+details { margin-bottom: 1rem; }
+.api-status { text-align: center; padding: 1rem; }
+@keyframes arrive { from { opacity: .5; transform: translateY(-5px); } }
+@media (prefers-reduced-motion: reduce) { .delivery { animation: none; } }
+@media (max-width: 780px) {
+  .workspace { grid-template-columns: 1fr; gap: 1.6rem; padding-block: 1.25rem; }
+  .feed { grid-row: 2; }
+  .score .wrap { padding-block: 1.5rem; background-size: 100% 100%, 58% auto; }
+  .over { max-width: 100%; }
+  .delivery { grid-template-columns: 3.5rem 2.25rem 1fr auto; font-size: .88rem; }
+  .delivery small { font-size: .7rem; }
+  .mast .wrap { min-height: 64px; }
+  .mast button span { display: none; }
+  .brand { font-size: 1.45rem; }
+  .eyebrow { font-size: .67rem; }
+  .predict { padding: 1rem; }
+  .switcher button { font-size: .83rem; }
+}
+@media (max-width: 560px) {
+  .score .wrap { background-image: linear-gradient(90deg, #083f35 44%, #083f3530 87%, #083f35), url("./pitch.svg"); background-position: center, right center; background-size: cover, auto 100%; }
+  .match-detail { max-width: 58%; }
+  .score h1 { font-size: 1.5rem; }
+  .total { font-size: 3.85rem; }
+  .total small { font-size: 1rem; }
+  .score .wrap > div:not(.total) { text-shadow: 0 1px 3px #083f35; }
+  .over .result { text-shadow: none; }
 }
