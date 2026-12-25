@@ -3,9 +3,18 @@ services:
     name: krikbuzz-live
     runtime: node
     plan: free
-    buildCommand: pnpm install --frozen-lockfile && pnpm --filter backend... run build
-    startCommand: pnpm --filter backend start
-    healthCheckPath: /api/health
+    buildCommand: pnpm install --frozen-lockfile --prod=false && pnpm build
+    # Keep backend as the working directory for dotenv and the bundled CA.
+    startCommand: cd backend && exec node dist/index.js --production
+    healthCheckPath: /api/ready
     envVars:
       - key: CLIENT_URL
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
         sync: false
