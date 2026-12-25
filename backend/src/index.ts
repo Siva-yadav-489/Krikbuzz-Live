@@ -17,7 +17,7 @@ const database = process.env.DATABASE_URL && secret ? openDatabase() : undefined
 const auth = database && secret ? authService(userRepository(database.db), secret) : undefined
 if (!auth) console.warn("Auth disabled. Configure DATABASE_URL and JWT_SECRET in backend/.env.")
 const server = createServer()
-const store = database && matchStore(database.db)
+const store = database && matchStore(database.db, "demo", database.writer)
 const hub = store && attachHub(server, store, clientOrigin)
 const live = store && hub && liveMatch(store, hub.publish, gemini(), hub.hasViewers)
 const app = createApp({ clientOrigin, serveFrontend, auth, live, checkDatabase: database?.checkDatabase })

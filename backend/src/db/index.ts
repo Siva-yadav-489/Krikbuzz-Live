@@ -3,12 +3,16 @@ import pg from "pg"
 import { databaseUrl } from "../config/env.js"
 
 export function openDatabase() {
-  const pool = new pg.Pool({
-    connectionString: databaseUrl(),
-    max: 5,
-    connectionTimeoutMillis: 10000,
-  })
-  pool.on("error", () => console.error("An idle PostgreSQL connection failed."))
+  const connectionString = databaseUrl()
+  function createPool(max: number) {
+    const pool = new pg.Pool({ connectionString, max, connectionTimeoutMillis: 10000 })
+    pool.on("error", () => console.error("An idle PostgreSQL connection failed."))
+    return pool
+  }
+  // Reserve one of the five connections for the single writer. A cold connection
+  // or concurrent HTTP reads must not take the simulator's warm connection.
+  const pool = createPool(4)
+  const writer = createPool(1)
 
   async function checkDatabase() {
     // Validate the columns required by M1 without loading any account data.
@@ -21,5 +25,8 @@ export function openDatabase() {
     }
     await pool.query(probe)
   }
-  return { db: drizzle(pool), checkDatabase, close: () => pool.end() }
+  return {
+    db: drizzle(pool), writer: drizzle(writer), checkDatabase,
+    async close() { await Promise.all([pool.end(), writer.end()]) },
+  }
 }

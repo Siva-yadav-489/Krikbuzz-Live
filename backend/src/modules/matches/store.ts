@@ -1,14 +1,14 @@
-import { and, desc, eq, gt, isNull, lt, lte, sql } from "drizzle-orm"
+import { and, desc, eq, gt, gte, isNull, lte, sql } from "drizzle-orm"
 import type { Ball, Match, Prediction, Rank, User, WindowKey } from "@krikbuzz/shared"
 import type { openDatabase } from "../../db/index.js"
 import { commentary, deliveries as d, messages, predictions as p, summaries, users } from "../../db/schema.js"
-import { points, sameOver } from "@krikbuzz/shared"
+import { oversPerInnings, points, sameOver } from "@krikbuzz/shared"
 import { ended, nextRow, nextWindow, publicBall, type Row } from "./game.js"
 
 type Database = ReturnType<typeof openDatabase>["db"]
 type Tx = Parameters<Parameters<Database["transaction"]>[0]>[0]
 
-export function matchStore(db: Database, id = "demo") {
+export function matchStore(db: Database, id = "demo", writer = db) {
   const match = eq(d.matchId, id)
   const lines = new Map<string, string>()
 
@@ -17,9 +17,10 @@ export function matchStore(db: Database, id = "demo") {
     return row as Row | undefined
   }
 
-  // Use a transaction lock, compatible with Supabase transaction pooling.
+  // Different fans can predict together. The delivery's exclusive lock still
+  // waits for all open prediction transactions before closing the window.
   async function lock(tx: Tx) {
-    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${id}))`)
+    await tx.execute(sql`select pg_advisory_xact_lock_shared(hashtext(${id}))`)
     return latest(tx)
   }
 
@@ -27,29 +28,59 @@ export function matchStore(db: Database, id = "demo") {
     return publicBall(row, lines.get(row.outcome) ?? null)
   }
 
+  function deliveryRuns(row: Row) {
+    const { batRuns, extras } = ball(row)
+    return batRuns + extras
+  }
+
+  // Older games used five overs. A stored innings transition is authoritative
+  // even if today's rules would let the earlier innings continue.
+  function replayBall(row: Row, following?: Row) {
+    const event = ball(row)
+    if (following && (row.cycle !== following.cycle || row.innings !== following.innings)) {
+      const { cycle, innings, over } = following
+      event.finished = true
+      event.next = { cycle, innings, over }
+    }
+    return event
+  }
+
   async function history(since: number, through: number): Promise<Ball[]> {
-    const rows = await db.select().from(d).where(and(match, gt(d.seq, since), lte(d.seq, through)))
-      .orderBy(d.seq).limit(256)
-    return rows.map(ball)
+    // One extra row resolves a transition exactly at the replay page boundary.
+    const size = Math.min(256, through - since)
+    if (size <= 0) return []
+    const rows = await db.select().from(d).where(and(match, gt(d.seq, since)))
+      .orderBy(d.seq).limit(size + 1)
+    return rows.slice(0, size).filter(row => row.seq <= through).map((row, i) => replayBall(row, rows[i + 1]))
   }
 
   // Read backwards through complete overs. Wides and no-balls make fixed row limits unreliable.
-  async function recentOvers(before?: number, count = 1): Promise<Ball[]> {
+  async function recentRows(before?: number, count = 1, connection = db) {
     const rows: Row[] = []
+    let after: Row | undefined
     let cursor = before
     let groups = 0
     for (;;) {
-      const page = await db.select().from(d).where(and(match, cursor === undefined ? undefined : lt(d.seq, cursor)))
+      const page = await connection.select().from(d).where(and(match, cursor === undefined ? undefined : lte(d.seq, cursor)))
         .orderBy(desc(d.seq)).limit(24)
       for (const row of page) {
+        if (row.seq === before) {
+          after = row
+          continue
+        }
         if (!rows.length || !sameOver(row, rows[rows.length - 1])) {
-          if (++groups > count) return rows.reverse().map(ball)
+          if (++groups > count) return { rows: rows.reverse(), after }
         }
         rows.push(row)
-        cursor = row.seq
+        cursor = row.seq - 1
       }
-      if (page.length < 24) return rows.reverse().map(ball)
+      if (page.length < 24) return { rows: rows.reverse(), after }
     }
+  }
+
+  async function recentOvers(before?: number, count = 1) {
+    const { rows, after } = await recentRows(before, count)
+    return rows.map((row, i) => replayBall(row, rows[i + 1] ?? after))
   }
 
   // Read the current innings backwards via the primary key.
@@ -68,27 +99,60 @@ export function matchStore(db: Database, id = "demo") {
     return rows.reverse()
   }
 
+  // liveMatch serializes manual and automatic ticks. Rebuild this checkpoint on
+  // startup or a failed write. The (match, seq) primary key rejects stale writers.
+  let checkpoint: { last?: Row; overRuns: number } | undefined
+
   async function advance(manual = false) {
-    return db.transaction(async tx => {
-      const last = await lock(tx)
-      if (!manual && last && Date.now() - last.time < 2200) return
-      const row = nextRow(id, last)
-      await tx.insert(d).values(row)
-      const settled = ended(row) || row.legalBalls === row.over * 6
-      if (settled) {
-        const [before] = row.over === 1 ? [] : await tx.select({ runs: d.runs }).from(d)
-          .where(and(match, lte(d.seq, row.seq), eq(d.cycle, row.cycle), eq(d.innings, row.innings), eq(d.over, row.over - 1)))
-          .orderBy(desc(d.seq)).limit(1)
-        const runs = row.runs - (before?.runs ?? 0)
-        await tx.update(p).set({ points: sql`case ${p.bucket}
-          when '0-5' then ${points(runs, "0-5")}::int
-          when '6-10' then ${points(runs, "6-10")}::int
-          else ${points(runs, "11+")}::int end` })
-          .where(and(eq(p.matchId, id), eq(p.cycle, row.cycle), eq(p.innings, row.innings),
-            eq(p.over, row.over), isNull(p.points)))
+    if (!checkpoint) {
+      const { rows } = await recentRows(undefined, 1, writer)
+      const overRuns = rows.reduce((sum, row) => sum + deliveryRuns(row), 0)
+      checkpoint = { last: rows.at(-1), overRuns }
+    }
+    const { last, overRuns } = checkpoint
+    if (!manual && last && Date.now() - last.time < 2200) return
+    const row = nextRow(id, last)
+    const opening = !last || !sameOver(last, row)
+    const runs = (opening ? 0 : overRuns) + deliveryRuns(row)
+    const settled = ended(row) || row.legalBalls === row.over * 6
+
+    // Take the same transaction lock as predictions inside the insert itself.
+    const delivery = { ...row, matchId: sql`(select ${id}::text from pg_advisory_xact_lock(hashtext(${id})))` }
+    try {
+      if (!settled) {
+        await writer.insert(d).values(delivery)
+      } else {
+        // At innings end cancel any pick for a future over in this innings only.
+        const score = { points: sql`case
+          when ${p.over} > ${row.over} then 0
+          when ${p.bucket} = '0-5' then ${points(runs, "0-5")}::int
+          when ${p.bucket} = '6-10' then ${points(runs, "6-10")}::int
+          else ${points(runs, "11+")}::int end` }
+        const picks = and(eq(p.matchId, id), eq(p.cycle, row.cycle), eq(p.innings, row.innings),
+          ended(row) ? gte(p.over, row.over) : eq(p.over, row.over), isNull(p.points))
+        // Empty highlights mark unfinished work. Commit the marker with the final ball.
+        const marker = { matchId: id, cycle: row.cycle, innings: row.innings, highlights: [] }
+        if (opening || (ended(row) && row.over < oversPerInnings)) {
+          // A pick for this opening ball or an unplayed next over may commit
+          // while the insert waits for the lock. Score with a fresh snapshot.
+          await writer.transaction(async tx => {
+            await tx.insert(d).values(delivery)
+            const queued = tx.$with("queued").as(tx.insert(summaries).values(marker).returning())
+            await tx.with(queued).update(p).set(score).where(picks)
+          })
+        } else {
+          // The over is already locked. PostgreSQL commits both writes atomically.
+          const closing = writer.$with("closing").as(writer.insert(d).values(delivery).returning({ seq: d.seq }))
+          const queued = writer.$with("queued").as(writer.insert(summaries).values(marker).returning())
+          await writer.with(closing, ...(ended(row) ? [queued] : [])).update(p).set(score).where(picks)
+        }
       }
-      return { row, settled }
-    })
+    } catch (error) {
+      checkpoint = undefined
+      throw error
+    }
+    checkpoint = { last: row, overRuns: runs }
+    return { row, settled }
   }
 
   async function predict(userId: string, input: Prediction) {
@@ -114,7 +178,8 @@ export function matchStore(db: Database, id = "demo") {
     const chat = await db.select({ name: users.name, text: messages.text, time: messages.time, id: messages.id })
       .from(messages).innerJoin(users, eq(messages.userId, users.id))
       .where(eq(messages.matchId, id)).orderBy(desc(messages.id)).limit(40)
-    const [summary] = await db.select().from(summaries).where(eq(summaries.matchId, id))
+    const [summary] = await db.select().from(summaries).where(and(eq(summaries.matchId, id),
+      sql`cardinality(${summaries.highlights}) = 3`))
       .orderBy(desc(summaries.cycle), desc(summaries.innings)).limit(1)
     return { id, next: balls.at(-1)?.next ?? nextWindow(), balls,
       chat: chat.reverse(), leaderboard: await leaderboard(), summary: summary ?? null }
@@ -141,8 +206,18 @@ export function matchStore(db: Database, id = "demo") {
       await db.insert(commentary).values({ outcome, line }).onConflictDoNothing()
       lines.set(outcome, line)
     },
+    async pendingSummary() {
+      const [job] = await db.select().from(summaries).where(and(eq(summaries.matchId, id),
+        sql`cardinality(${summaries.highlights}) = 0`))
+        .orderBy(desc(summaries.cycle), desc(summaries.innings)).limit(1)
+      if (!job) return
+      const [last] = await db.select().from(d).where(and(match, eq(d.cycle, job.cycle),
+        eq(d.innings, job.innings))).orderBy(desc(d.seq)).limit(1)
+      return last
+    },
     async saveSummary({ cycle, innings }: WindowKey, highlights: string[]) {
-      await db.insert(summaries).values({ matchId: id, cycle, innings, highlights }).onConflictDoNothing()
+      await db.update(summaries).set({ highlights }).where(and(eq(summaries.matchId, id),
+        eq(summaries.cycle, cycle), eq(summaries.innings, innings)))
     },
   }
 }

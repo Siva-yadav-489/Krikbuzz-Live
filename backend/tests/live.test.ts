@@ -1,13 +1,14 @@
 import { randomUUID } from "node:crypto"
 import { once } from "node:events"
 import { createServer } from "node:http"
-import { eq } from "drizzle-orm"
-import { expect, it } from "vitest"
+import { eq, sql } from "drizzle-orm"
+import { expect, it, vi } from "vitest"
 import request from "supertest"
 import { WebSocket } from "ws"
 import { createApp } from "../src/app.js"
 import { openDatabase } from "../src/db/index.js"
-import { users } from "../src/db/schema.js"
+import { deliveries, predictions, users } from "../src/db/schema.js"
+import * as game from "../src/modules/matches/game.js"
 import { authService } from "../src/modules/auth/auth.service.js"
 import { userRepository } from "../src/modules/auth/auth.repository.js"
 import { matchStore } from "../src/modules/matches/store.js"
@@ -16,12 +17,94 @@ import { attachHub } from "../src/ws/hub.js"
 import { points, sameOver, type Ball } from "@krikbuzz/shared"
 
 const url = process.env.TEST_DATABASE_URL
+it.skipIf(!url)("restores over runs on restart, recovers from a sequence conflict and scores a one-ball chase", async () => {
+  if (new URL(url!).hostname !== "127.0.0.1") throw new Error("Use disposable local PostgreSQL only")
+  process.env.DATABASE_URL = url
+  const { db, close } = openDatabase()
+  try {
+    const [fan] = await db.insert(users).values({
+      name: "Test", email: randomUUID() + "@example.org", passwordHash: "unused",
+    }).returning()
+    const id = randomUUID()
+    const store = matchStore(db, id)
+    await store.predict(fan.id, { innings: 1, over: 1, bucket: "6-10" })
+    // A restart with five legal deliveries, including four bat runs and two extras.
+    let last: game.Row | undefined
+    for (const outcome of ["four", "wide", "noBall", "dot", "dot", "dot", "dot"] as const) {
+      last = game.nextRow(id, last, outcome)
+      await db.insert(deliveries).values(last)
+    }
+    const next = game.nextRow
+    const force = (outcome: game.Row["outcome"]) => vi.spyOn(game, "nextRow")
+      .mockImplementationOnce((match, previous) => next(match, previous, outcome))
+    force("dot")
+    await store.advance(true)
+    expect((await store.leaderboard())[0].points).toBe(10)
+    const other = matchStore(db, id)
+    await other.advance(true)
+    await expect(store.advance(true)).rejects.toThrow()
+    expect((await store.advance(true))?.row.seq).toBe(10)
+
+    const chase = matchStore(db, randomUUID())
+    await db.insert(deliveries).values({
+      ...game.nextRow(chase.id, undefined, "dot"), legalBalls: 120, over: 20,
+    })
+    await chase.predict(fan.id, { innings: 2, over: 1, bucket: "0-5" })
+    force("single")
+    expect((await chase.advance(true))?.settled).toBe(true)
+    expect((await chase.leaderboard())[0].points).toBe(10)
+    const restarted = matchStore(db, chase.id)
+    expect((await restarted.snapshot()).summary).toBeNull()
+    const pending = await restarted.pendingSummary()
+    expect(pending?.innings).toBe(2)
+    await restarted.saveSummary(pending!, ["Score", "Boundaries", "Extras"])
+    expect(await restarted.pendingSummary()).toBeUndefined()
+    expect((await restarted.snapshot()).summary?.highlights).toHaveLength(3)
+
+    const early = matchStore(db, randomUUID())
+    await db.insert(deliveries).values({
+      ...game.nextRow(early.id, undefined, "dot"), innings: 2, target: 1,
+    })
+    // Hold the prediction open until the winning ball is waiting for its lock.
+    const winning = await db.transaction(async tx => {
+      await tx.execute(sql`select pg_advisory_xact_lock_shared(hashtext(${early.id}))`)
+      await tx.insert(predictions).values({
+        matchId: early.id, cycle: 1, innings: 2, over: 2, userId: fan.id, bucket: "0-5",
+      })
+      force("single")
+      const finishing = early.advance(true)
+      await expect.poll(async () => (await tx.execute(sql`
+        select 1 from pg_locks where locktype = 'advisory' and not granted
+          and pg_backend_pid() = any(pg_blocking_pids(pid))
+      `)).rowCount).toBe(1)
+      return { finishing }
+    })
+    await winning.finishing
+    const [cancelled] = await db.select().from(predictions).where(eq(predictions.matchId, early.id))
+    expect(cancelled.points).toBe(0)
+
+    // The prior simulator ended at five overs. Look ahead without leaking the
+    // next delivery across the requested replay cutoff.
+    const legacy = matchStore(db, randomUUID())
+    const old = { ...game.nextRow(legacy.id, undefined, "dot"), seq: 256, over: 5, legalBalls: 30 }
+    const following = { ...game.nextRow(legacy.id, undefined, "single"), seq: 257, innings: 2, target: 1 }
+    await db.insert(deliveries).values([old, following])
+    const page = await legacy.history(255, 256)
+    expect(page).toHaveLength(1)
+    expect(page[0]).toMatchObject({ seq: 256, finished: true, next: { innings: 2, over: 1 } })
+    expect(await legacy.recentOvers(257)).toEqual(page)
+  } finally {
+    vi.restoreAllMocks()
+    await close()
+  }
+})
+
 it.skipIf(!url)("checks the migrated match API, concurrency, restart and socket fan-out", async () => {
   if (new URL(url!).hostname !== "127.0.0.1") throw new Error("Use disposable local PostgreSQL only")
   process.env.DATABASE_URL = url
-  const { db, close, checkDatabase } = openDatabase()
+  const { db, writer, close, checkDatabase } = openDatabase()
   const auth = authService(userRepository(db), randomUUID())
-  const store = matchStore(db, randomUUID())
+  const store = matchStore(db, randomUUID(), writer)
   const clientOrigin = "http://localhost:5173"
   const server = createServer()
   const hub = attachHub(server, store, clientOrigin)
@@ -61,13 +144,21 @@ it.skipIf(!url)("checks the migrated match API, concurrency, restart and socket 
     expect(results.map(r => r.status).sort()).toEqual([201, 409])
     await db.update(users).set({ role: "admin" }).where(eq(users.id, body.user.id))
 
+    const chatLogs: string[][] = []
+    const rankings: number[][] = []
     const connect = async (seq: number) => {
       const socket = new WebSocket(`ws://127.0.0.1:${address.port}/ws?matchId=${store.id}&since=${seq}`)
       sockets.push(socket)
       const seen: number[] = []
+      const chat: string[] = []
+      const scores: number[] = []
+      chatLogs.push(chat)
+      rankings.push(scores)
       socket.on("message", data => {
         const event = JSON.parse(data.toString())
         if (event.type === "ball") seen.push(event.seq)
+        if (event.type === "chat") chat.push(event.message.text)
+        if (event.type === "leaderboard") scores.push(event.leaderboard[0].points)
       })
       await once(socket, "open")
       return seen
@@ -99,13 +190,29 @@ it.skipIf(!url)("checks the migrated match API, concurrency, restart and socket 
     expect(balls.map((b: { seq: number }) => b.seq)).toEqual(replay)
     const first = (await restored.history(0, 11)).filter(b => b.over === 1)
     if (first.at(-1)?.legalBalls === 6) {
-      expect((await restored.leaderboard())[0].points).toEqual(points(first.at(-1)!.runs, "6-10"))
+      const earned = points(first.at(-1)!.runs, "6-10")
+      expect((await restored.leaderboard())[0].points).toEqual(earned)
+      const standings = await api.get(path + "/leaderboard").expect(200)
+      expect(standings.body.leaderboard[0].points).toBe(earned)
+      await expect.poll(() => rankings.slice(0, count).every(scores => scores.includes(earned))).toBe(true)
     }
     await post("/ask").send({ question: "Who is the top scorer?" }).expect(200)
     await post("/chat").send({ text: "You idiot" }).expect(422)
     for (let i = 0; i < 4; i++) await post("/chat").send({ text: "Good game" }).expect(201)
     await post("/chat").send({ text: "Again" }).expect(429)
     expect((await restored.snapshot()).chat).toHaveLength(4)
+    const second = await api.post("/api/auth/signup").send({
+      email: randomUUID() + "@example.org", name: "Second fan", password: randomUUID(),
+    }).expect(201)
+    await api.post(path + "/chat").set("Authorization", "Bearer " + second.body.token)
+      .send({ text: "Great over" }).expect(201)
+    const other = matchStore(db, randomUUID())
+    await api.post("/api/matches/" + other.id + "/chat").set("Authorization", "Bearer " + second.body.token)
+      .send({ text: "Wrong room" }).expect(404)
+    await other.post(second.body.user, "Other room")
+    expect((await other.snapshot()).chat.map(message => message.text)).toEqual(["Other room"])
+    await expect.poll(() => chatLogs.every(log => log.length === 5)).toBe(true)
+    for (const log of chatLogs) expect(log).toEqual([...Array(4).fill("Good game"), "Great over"])
     // Finish two innings without waiting for the normal 2.5-second timer.
     let last = await restored.latest()
     for (let i = 0; i < 400 && last?.cycle === 1; i++) {
