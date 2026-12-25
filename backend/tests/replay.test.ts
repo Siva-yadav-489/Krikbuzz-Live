@@ -23,13 +23,17 @@ it("queues a live delivery during replay and drops overlap at the history bounda
   const address = server.address()
   if (!address || typeof address === "string") throw new Error("Missing port")
   const base = `ws://127.0.0.1:${address.port}/ws`
+  expect(hub.hasViewers()).toBe(false)
   const client = new WebSocket(base + "?matchId=demo&since=0")
   const received: number[] = []
   client.on("message", data => received.push(JSON.parse(data.toString()).seq))
   try {
     await expect.poll(() => received).toEqual([1, 2, 3])
+    expect(hub.hasViewers()).toBe(true)
     const other = new WebSocket(base + "?matchId=other&since=0")
     expect((await once(other, "close"))[0]).toBe(1008)
+    client.close()
+    await expect.poll(hub.hasViewers).toBe(false)
   } finally {
     client.terminate()
     hub.close()

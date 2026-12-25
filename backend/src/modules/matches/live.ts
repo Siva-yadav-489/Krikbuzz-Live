@@ -1,21 +1,27 @@
 import type { Ball, Update } from "@krikbuzz/shared"
 import type { MatchStore } from "./store.js"
+import type { Row } from "./game.js"
 import { highlights, writeLine, type Generate } from "../ai/gemini.js"
 
 export type Publish = (update: Update) => void
 
-export function liveMatch(store: MatchStore, publish: Publish, generate?: Generate) {
+export function liveMatch(store: MatchStore, publish: Publish, generate?: Generate, hasViewers = () => true) {
+  let pendingSummary: Row | undefined
   const pending = new Set<string>()
-  const retry = new Map<string, number>()
+  const retry = new Map<string, { at: number; delay: number }>()
   let timer: NodeJS.Timeout | undefined
   let stopped = false
   let writing = false
 
   function background(key: string, task: () => Promise<void>) {
-    if (pending.has(key) || (retry.get(key) ?? 0) > Date.now()) return
+    const previous = retry.get(key)
+    if (pending.has(key) || (previous && previous.at > Date.now())) return
     pending.add(key)
-    task().catch(() => {
-      if (!key.startsWith("summary") && key !== "leaderboard") retry.set(key, Date.now() + 60000)
+    task().then(() => retry.delete(key)).catch(() => {
+      if (!key.startsWith("summary") && key !== "leaderboard") {
+        const delay = Math.min(3_600_000, previous ? previous.delay * 2 : 60_000)
+        retry.set(key, { at: Date.now() + delay, delay })
+      }
       console.warn("Background match update unavailable", key)
     }).finally(() => pending.delete(key))
   }
@@ -32,18 +38,25 @@ export function liveMatch(store: MatchStore, publish: Publish, generate?: Genera
       if (settled) background("leaderboard", async () => {
         publish({ type: "leaderboard", leaderboard: await store.leaderboard() })
       })
-      const { outcome, cycle, innings } = ball
-      if (generate && !ball.commentary) background(outcome, async () => {
+      const { outcome } = ball
+      if (generate && !ball.commentary && (!retry.has(outcome) || hasViewers())) background(outcome, async () => {
         const commentary = await writeLine(generate, ball)
         await store.saveLine(outcome, commentary)
         publish({ type: "commentary", outcome, commentary })
       })
-      if (generate && ball.finished) background(`summary-${cycle}-${innings}`, async () => {
-        const rows = await store.inningsRows(row)
-        const lines = await highlights(generate, rows.map(store.ball))
-        await store.saveSummary(row, lines)
-        publish({ type: "summary", summary: { cycle, innings, highlights: lines } })
-      })
+      // Only the latest completed innings is shown when viewers return.
+      if (generate && ball.finished) pendingSummary = row
+      if (generate && pendingSummary && hasViewers()) {
+        const completed = pendingSummary
+        pendingSummary = undefined
+        const { cycle, innings } = completed
+        background(`summary-${cycle}-${innings}`, async () => {
+          const rows = await store.inningsRows(completed)
+          const lines = await highlights(generate, rows.map(store.ball))
+          await store.saveSummary(completed, lines)
+          publish({ type: "summary", summary: { cycle, innings, highlights: lines } })
+        })
+      }
       return ball
     } finally {
       writing = false

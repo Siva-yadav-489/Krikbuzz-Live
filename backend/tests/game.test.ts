@@ -110,6 +110,15 @@ it("rejects invented commentary and requires three distinct highlights", async (
   expect(result[2]).toBe("0.1 · Sai Sudharsan hit 4.")
 })
 
+it("accepts Gemini's natural articles only for the matching outcome", async () => {
+  const single = publicBall(nextRow("demo", undefined, "single"))
+  const wicket = publicBall(nextRow("demo", undefined, "wicket"))
+  const line = async () => ({ line: "That’s a single." })
+  expect(await writeLine(line, single)).toBe("That’s a single.")
+  expect(await writeLine(async () => ({ line: "That’s a wicket" }), wicket)).toBe("That’s a wicket")
+  await expect(writeLine(line, wicket)).rejects.toThrow()
+})
+
 it("uses the REST response envelope and rejects HTTP failures without leaking the key", async () => {
   vi.stubEnv("GEMINI_API_KEY", "test-only")
   vi.stubEnv("GEMINI_MODEL", "test-model")
@@ -174,4 +183,62 @@ it("broadcasts three equivalent deliveries while one generation is still pending
   resolve({ line: "Four!" })
   await expect.poll(() => saveLine.mock.calls).toEqual([["four", "Four!"]])
   expect(publish.mock.calls.at(-1)?.[0].type).toBe("commentary")
+})
+
+it("backs off repeated commentary failures and pauses retries without viewers", async () => {
+  let watching = false
+  const row = nextRow("demo", undefined, "single")
+  const store = {
+    async advance() { return { row, settled: false } },
+    ball: publicBall,
+  } as unknown as MatchStore
+  const generate = vi.fn().mockRejectedValue(new Error("Quota exceeded"))
+  const live = liveMatch(store, vi.fn(), generate, () => watching)
+  vi.useFakeTimers()
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
+  try {
+    async function tickAfter(ms: number) {
+      await vi.advanceTimersByTimeAsync(ms)
+      await live.tick()
+    }
+    await tickAfter(0)
+    await tickAfter(60_000)
+    expect(generate).toHaveBeenCalledTimes(1)
+    watching = true
+    await tickAfter(0)
+    await tickAfter(60_000)
+    expect(generate).toHaveBeenCalledTimes(2)
+    await tickAfter(60_000)
+    expect(generate).toHaveBeenCalledTimes(3)
+    await vi.advanceTimersByTimeAsync(0)
+  } finally {
+    warn.mockRestore()
+    vi.useRealTimers()
+  }
+})
+
+it("defers only the newest idle innings summary until a viewer returns", async () => {
+  let watching = false
+  const row = nextRow("demo", undefined, "dot")
+  const first = { ...row, legalBalls: 120, over: 20, seq: 120 }
+  const second = { ...first, innings: 2, seq: 240 }
+  const rows = [first, second, row, row]
+  const saveSummary = vi.fn()
+  const store = {
+    async advance() { return { row: rows.shift(), settled: false } },
+    ball: (ball: Row) => publicBall(ball, "Dot ball"),
+    inningsRows: async (ball: Row) => [ball],
+    saveSummary,
+  } as unknown as MatchStore
+  const generate = vi.fn(async () => ({ indexes: [0,1,2] }))
+  const live = liveMatch(store, vi.fn(), generate, () => watching)
+  await live.tick()
+  await live.tick()
+  expect(generate).not.toHaveBeenCalled()
+  watching = true
+  await live.tick()
+  await live.tick()
+  await expect.poll(() => saveSummary.mock.calls.length).toBe(1)
+  expect(saveSummary.mock.calls[0][0]).toBe(second)
+  expect(generate).toHaveBeenCalledTimes(1)
 })

@@ -19,7 +19,7 @@ if (!auth) console.warn("Auth disabled. Configure DATABASE_URL and JWT_SECRET in
 const server = createServer()
 const store = database && matchStore(database.db)
 const hub = store && attachHub(server, store, clientOrigin)
-const live = store && hub && liveMatch(store, hub.publish, gemini())
+const live = store && hub && liveMatch(store, hub.publish, gemini(), hub.hasViewers)
 const app = createApp({ clientOrigin, serveFrontend, auth, live, checkDatabase: database?.checkDatabase })
 server.on("request", app)
 const shutdown = createShutdown(server, database?.close)

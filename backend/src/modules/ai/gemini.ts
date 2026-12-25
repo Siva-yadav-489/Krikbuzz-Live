@@ -26,10 +26,10 @@ export function gemini(): Generate | undefined {
 
 // Restrict the vocabulary to the facts of the simulator's eleven distinct outcomes.
 const terms: Record<Outcome, string[]> = {
-  dot: ["dot ball", "no run"], single: ["single", "one run"], double: ["two runs", "a double"],
+  dot: ["dot ball", "a dot ball", "no run"], single: ["single", "a single", "one run"], double: ["two runs", "a double"],
   three: ["three runs"], four: ["four", "a boundary"], six: ["six", "a maximum"],
-  wicket: ["wicket", "the batter is out"], wide: ["wide", "one wide"],
-  noBall: ["no ball", "one no ball"], bye: ["one bye", "a bye"], legBye: ["one leg bye", "a leg bye"],
+  wicket: ["wicket", "a wicket", "the batter is out"], wide: ["wide", "a wide", "one wide"],
+  noBall: ["no ball", "a no ball", "one no ball"], bye: ["one bye", "a bye"], legBye: ["one leg bye", "a leg bye"],
 }
 export async function writeLine(generate: Generate, ball: Ball) {
   const { outcome, batRuns, extras, legal, wicket } = ball

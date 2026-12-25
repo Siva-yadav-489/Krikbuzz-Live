@@ -71,6 +71,7 @@ export function attachHub(server: Server, store: Feed, clientOrigin: string) {
   }, 25000)
   heartbeat.unref()
   return {
+    hasViewers: () => clients.size > 0,
     publish(event: Update) {
       const json = JSON.stringify(event)
       for (const [socket, state] of clients) {
