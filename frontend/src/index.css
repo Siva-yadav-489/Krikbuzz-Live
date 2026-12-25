@@ -227,6 +227,7 @@ details[open] summary svg:last-child, .panel-toggle[aria-expanded=true] svg:last
 .prediction-result[data-outcome="correct"] { --accent: #096b40; --wash: #d9f5e6; }
 .prediction-result[data-outcome="close"] { --accent: #865400; --wash: #ffefbf; }
 .prediction-result[data-outcome="missed"] { --accent: #b1203a; --wash: #ffe2e8; }
+.prediction-result[data-outcome="cancelled"] { --accent: #49505c; --wash: #e9edf1; }
 .prediction-result b, .result-icon { color: var(--accent); }
 .result-icon {
   display: grid;

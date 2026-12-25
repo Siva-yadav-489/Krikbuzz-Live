@@ -1,4 +1,5 @@
-import { expect, it } from "vitest"
+import { expect, it, vi } from "vitest"
+import { pickKey, PredictionResult } from "../src/components/PredictionResult"
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { type Ball, type Match } from "@krikbuzz/shared"
@@ -37,6 +38,23 @@ it("keeps the latest highlights visible when an older summary is retried", () =>
   const match: Match = { id: "demo", balls: [], leaderboard: [], chat: [], summary, next: ball(1, 1).next }
   expect(merge(match, { type: "summary", summary: { ...summary, innings: 1 } })).toBe(match)
   expect(merge(match, { type: "summary", summary: { ...summary, cycle: 4 } }).summary?.cycle).toBe(4)
+})
+
+it("explains an unplayed over without hiding the last played result", () => {
+  const end = ball(10, 2, { finished: true })
+  const cancelled = pickKey("fan", { ...end, over: 3 })
+  const picks = new Map([[cancelled, "0-5"]])
+  vi.stubGlobal("sessionStorage", { getItem: (key: string) => picks.get(key) })
+  try {
+    const render = () => renderToStaticMarkup(createElement(PredictionResult, { userId: "fan", balls: [end] }))
+    expect(render()).toContain("Over 3 pick cancelled")
+    expect(render()).not.toContain("Missed")
+    picks.set(pickKey("fan", end), "0-5")
+    expect(render()).toContain("Correct!")
+    expect(render()).toContain("Over 3 pick cancelled")
+  } finally {
+    vi.unstubAllGlobals()
+  }
 })
 
 it("shows cricket delivery labels and hides sequence IDs in saved highlights and tooltips", () => {
