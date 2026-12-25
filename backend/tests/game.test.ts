@@ -70,12 +70,14 @@ it("answers only supported questions from recorded facts and excludes extras", a
   const next = nextRow("demo", nextRow("demo", wide, "four"), "six")
   expect(await answer("Who’s the top scorer?”", [...balls, publicBall(next)])).toContain("Sai Sudharsan · 10")
   expect(await answer("Who will win?", balls)).toContain("can’t answer")
-  expect(generate).toHaveBeenCalledTimes(1)
-  expect(await answer("Current score?", balls)).toContain("can’t answer")
+  expect(await answer("Current score?", balls)).toContain("5/0")
+  expect(generate).not.toHaveBeenCalled()
+  expect(await answer("Who is leading the scoring?", balls)).toContain("Sai Sudharsan · 4")
+  expect(await answer("Where do we stand?", balls)).toContain("can’t answer")
   expect(await answer("How many wickets?", [])).toContain("can’t answer")
 })
 
-it("shares last-over classification but computes runs, extras and wickets from each snapshot", async () => {
+it("answers exact last-over questions locally and shares paraphrase checks", async () => {
   const generate = vi.fn(async () => ({ intent: "lastOver" }))
   const ask = createAsk(generate)
   let row: Row | undefined
@@ -88,15 +90,37 @@ it("shares last-over classification but computes runs, extras and wickets from e
     ask("  “What's   the score in last over?” ", balls),
   ])
   expect(replies).toEqual(Array(2).fill("Over 1 · 6 runs, 1 wicket. Score after the over was 6/1."))
-  expect(generate).toHaveBeenCalledTimes(1)
   expect(await ask("How many runs in the last over?", balls)).toBe(replies[0])
+  expect(await ask("What is the score in the last over?", balls)).toBe(replies[0])
+  expect(generate).not.toHaveBeenCalled()
+  await Promise.all(["What happened in the last over?", "what happened in the last over"]
+    .map(async question => expect(await ask(question, balls)).toBe(replies[0])))
+  expect(generate).toHaveBeenCalledTimes(1)
 })
 
-it("falls back on model failure without caching the failure", async () => {
+it("answers player, partnership and first-innings questions from the scorecard", async () => {
+  let last: Row | undefined
+  const balls = (["four", "wide", "wicket", "bye", "six"] as const)
+    .map(outcome => publicBall(last = nextRow("demo", last, outcome)))
+  const ask = createAsk()
+  expect(await ask("How many runs did Sai Sudharsan score?", balls)).toContain("4 runs")
+  expect(await ask("What's Sudharsan's score?", balls)).toContain("4 runs")
+  expect(await ask("Bowling figures for Bhuvneshwar Kumar?", balls)).toContain("0.4 overs, 11 runs conceded, 1 wicket")
+  expect(await ask("Current partnership?", balls)).toContain("7 runs")
+  expect(await ask("Who's bowling?", balls)).toContain("Bhuvneshwar Kumar")
+  expect(await ask("First innings score?", balls)).toContain("can’t answer")
+  expect(await ask("First innings score?", [{ ...balls[0], innings: 2, target: 171 }])).toContain("170 runs")
+  expect(await ask("How many runs did Nobody score?", balls)).toContain("can’t answer")
+})
+
+it("keeps direct answers available and retries a failed paraphrase check", async () => {
   const generate = vi.fn().mockRejectedValueOnce(new Error("Unavailable")).mockResolvedValue({ intent: "score" })
   const ask = createAsk(generate)
   const balls = [publicBall(nextRow("demo", undefined, "wide"))]
-  for (let i = 0; i < 3; i++) expect(await ask("What's the score?", balls)).toContain("1/0")
+  expect(await ask("Where do we stand?", balls)).toContain("can’t answer")
+  expect(await ask("What's the score?", balls)).toContain("1/0")
+  expect(await ask("Where do we stand?", balls)).toContain("1/0")
+  expect(await ask("Where do we stand?", [publicBall(nextRow("demo", undefined, "six"))])).toContain("6/0")
   expect(generate).toHaveBeenCalledTimes(2)
 })
 
