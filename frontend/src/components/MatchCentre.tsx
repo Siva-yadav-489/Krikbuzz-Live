@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react"
-import { Check, CircleUserRound, LockKeyhole, LogOut, RefreshCw, Send, Trophy } from "lucide-react"
+import { Check, CircleUserRound, LockKeyhole, LogOut, RefreshCw, Send, Target, Trophy } from "lucide-react"
 import { abbreviations, buckets, oversPerInnings, teams, type Ball, type Match, type WindowKey } from "@krikbuzz/shared"
 import { useMatch } from "../hooks/useMatch"
 import { type Account, useSend } from "../hooks/useSend"
@@ -53,24 +53,24 @@ function Prediction({ next, account, current }: { next: WindowKey; account: Acco
     else setPick("")
   }
 
-  return <section className="predict" aria-labelledby="prediction-title">
-    <div className="prediction-target" id="prediction-target">
-      <strong>Over {next.over}</strong>
-      <span>{abbreviations[next.innings - 1]} · Innings {next.innings}</span>
-      <small>Game {next.cycle}</small>
+  return <section className="panel predict" aria-labelledby="prediction-title">
+    <div className="prediction-target">
+      <h2 id="prediction-title"><Target size={18} fill="currentColor"/>Predict runs</h2>
+      <span id="prediction-target" title={`Innings ${next.innings} · Game ${next.cycle}`}>
+        {abbreviations[next.innings - 1]} · Over {next.over}
+      </span>
     </div>
-    <h2 id="prediction-title">How many runs next over?</h2>
     <div className="choices" role="group" aria-labelledby="prediction-title prediction-target" aria-busy={busy}>
-      {buckets.map(bucket => <button type="button" key={bucket} disabled={busy || !!pick}
+      {buckets.map(bucket => <button type="button" key={bucket} data-bucket={bucket} disabled={busy || !!pick}
         aria-pressed={pick === bucket} onClick={() => choose(bucket)}>
-        {pick === bucket && !busy && <Check size={17} strokeWidth={3} aria-hidden="true"/>}
+        {pick === bucket && !busy && <Check size={14} strokeWidth={3} aria-hidden="true"/>}
         {bucket}
       </button>)}
     </div>
     <p className="prediction-status" role="status">
       {busy ? `Saving ${pick} runs…` : error || (pick
         ? <><LockKeyhole size={15} aria-hidden="true"/> Locked in · {pick} runs for over {next.over}</>
-        : "10 points for exact, 3 for an adjacent range.")}
+        : "10 pts for exact · 3 pts for an adjacent range")}
     </p>
     {inPlay && current && <p className="prediction-in-play">In play · Over {current.over} · Your pick <b>{inPlay} runs</b></p>}
   </section>
