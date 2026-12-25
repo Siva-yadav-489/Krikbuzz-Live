@@ -1,10 +1,10 @@
 # Delivery and verification plan
 
-Phase 1 is verified locally and the first Supabase migration is applied. Gemini, public deployment and M1 onward remain pending. The [README](README.md) tracks actual status. Use the [contest contract](CONTEST.md) as the test specification.
+The agreed features are implemented locally. All three migrations are on Supabase. The priority now is real Gemini access, deployment and public verification. See [current status](README.md) and [the evaluator contract](CONTEST.md).
 
 ## Schedule and release criteria
 
-Dates are working targets in IST. Finish each feature across database, API, UI and tests before marking it complete. Keep the [engineering journal](ENGINEERING.md) and README current in each change.
+The dates below preserve the original IST estimates. Continue through the work as soon as each dependency is ready. Finish each feature across database, API, UI and tests before marking it complete. Keep the [engineering journal](ENGINEERING.md) and README current in each change.
 
 | Target | Deliverable | Evidence before moving on |
 |---|---|---|
@@ -24,8 +24,6 @@ If a provider is unavailable, continue with deterministic test doubles and recor
 
 ## Setup walkthrough
 
-These instructions describe the first implementation changes. The starter still reads the root environment. Run commands only after adding the corresponding packages and scripts.
-
 Follow the [Phase 1 setup walkthrough](SETUP.md) for Supabase, Drizzle, Vitest, Gemini and deployment. The [engineering journal](ENGINEERING.md) records verified results.
 
 - [x] Register the shared workspace, build before app watchers, split env files, lint and type-check the new code.
@@ -34,7 +32,9 @@ Follow the [Phase 1 setup walkthrough](SETUP.md) for Supabase, Drizzle, Vitest, 
 - [x] Apply `0000_app_schema` on Supabase and verify the namespace and Drizzle migration history.
 - [ ] Connect Gemini. Recheck model availability and quota.
 - [ ] Deploy Vercel and Render. Verify the frontend status and network requests on the public hosts.
-- [ ] At M1 add JWT validation, permission checks and cross-origin support for the new routes. At M3 validate socket origins and routing.
+- [x] At M1 add JWT validation, role checks, login and signup screens and cross-origin support. Apply the users migration.
+- [x] Implement the simulator, admin trigger, replay, predictions, moderated chat, questions, AI cache, highlights, offline scorecard and voice input. Apply migration 0002.
+- [ ] Verify hosted auth, protected routes, WebSocket origins, AI output, voice and the complete public load matrix.
 
 ### Gemini
 
@@ -63,9 +63,9 @@ Use the repository root for both builds. Run `pnpm install --frozen-lockfile` an
 | Target | Build | Output or start |
 |---|---|---|
 | Vercel frontend | `pnpm --filter frontend... run build` | `frontend/dist` |
-| Render Node service | `pnpm --filter backend... run build` | `pnpm --filter backend start` |
+| Render Node service | `pnpm build` | `cd backend && exec node dist/index.js --production` |
 
-Keep the compiled shared package available to Node. Trigger both deployments on shared contract, workspace or lockfile changes. Check redirects, static assets, exact health JSON and a real `/ws?matchId=demo&since=0` upgrade on the intended submission hostname. If Vercel routing cannot expose both protocols, use the Render origin with a full `pnpm build` and the existing Express static serving path. Keep Vercel as a separate frontend deployment. Verify the actual submitted URL after every change.
+Keep the compiled shared package available to Node. Trigger both deployments on shared contract, workspace or lockfile changes. Check redirects, static assets, exact health JSON and a real `/ws?matchId=demo&since=0` upgrade on the intended submission hostname. The planned submission origin is Render because it serves the page, API and socket on the same host. Keep Vercel as a separate frontend deployment. Verify the actual submitted URL after every change.
 
 ### Free-tier operations and retention
 
@@ -77,6 +77,8 @@ Keep the compiled shared package available to Node. Trigger both deployments on 
 - **12–31 Jan** — Keep the same link operational for interviews. A 30-day trial beginning in December needs a continuity plan before expiry. Prefer free tiers. Document any provider change and verify it before switching.
 
 ## Capacity evidence
+
+**25 Dec 2026, short local runs only.** Windows loopback with local PostgreSQL 17 and a substitute model. For ten manually triggered deliveries per run, worst elapsed time from row timestamp to observing all clients was 112 ms at 50, 104 ms at 150 and 123 ms at 250. All sequences matched. The 250-client run joined in groups of 50 before scoring began. Two attempts to connect all 250 at once hit connection refusals even after changing the listener backlog. Restored the default. Cause unconfirmed. These timings include test polling. No public latency or sustained capacity claim.
 
 Interpret the requested buffer as **100–200 additional concurrent viewers** above 50. Test 150 then 250 total. These are validation targets, never admission limits or demonstrated capacity.
 
