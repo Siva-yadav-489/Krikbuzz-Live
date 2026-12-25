@@ -8,6 +8,20 @@
       "when": 1798043321071,
       "tag": "0000_app_schema",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798048400495,
+      "tag": "0001_users",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798136873546,
+      "tag": "0002_live_match",
+      "breakpoints": true
     }
   ]
 }
