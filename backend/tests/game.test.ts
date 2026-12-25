@@ -1,0 +1,109 @@
+import { expect, it, vi } from "vitest"
+import { nextRow, publicBall, type Row } from "../src/modules/matches/game.js"
+import { points } from "../src/modules/predictions/scoring.js"
+import { answer } from "../src/modules/ai/ask.js"
+import { gemini, highlights, writeLine } from "../src/modules/ai/gemini.js"
+import { liveMatch } from "../src/modules/matches/live.js"
+import type { MatchStore } from "../src/modules/matches/store.js"
+import { chatLimit, moderate } from "../src/modules/chat/moderation.js"
+
+it("locks on a wide and continues the same over until six legal balls", () => {
+  let row = nextRow("demo", undefined, "wide")
+  expect(publicBall(row).next.over).toBe(2)
+  for (let i = 0; i < 6; i++) row = nextRow("demo", row, "dot")
+  expect(row).toMatchObject({ seq: 7, runs: 1, over: 1, legalBalls: 6 })
+  expect(nextRow("demo", row, "noBall").over).toBe(2)
+})
+
+it("resets innings totals on a chase and keeps sequence through the loop", () => {
+  let row: Row | undefined
+  for (let i = 0; i < 30; i++) row = nextRow("demo", row, "dot")
+  row = nextRow("demo", row, "single")
+  expect(publicBall(row)).toMatchObject({ target: 1, finished: true, seq: 31, innings: 2 })
+  expect(nextRow("demo", row, "dot")).toMatchObject({ cycle: 2, innings: 1, seq: 32, runs: 0, target: null })
+})
+
+it("rotates strike for odd runs and replaces a dismissed batter", () => {
+  const first = nextRow("demo", undefined, "single")
+  const second = nextRow("demo", first, "wicket")
+  expect(second.striker).toBe(1)
+  expect(nextRow("demo", second, "four").striker).toBe(2)
+})
+
+it("awards exact and adjacent buckets at both boundaries", () => {
+  expect([0,5,6,10,11].map(r => points(r, "0-5"))).toEqual([10,10,3,3,0])
+  expect([0,5,6,10,11].map(r => points(r, "6-10"))).toEqual([3,3,10,10,3])
+  expect([0,5,6,10,11].map(r => points(r, "11+"))).toEqual([0,0,3,3,10])
+})
+
+it("uses a rolling chat window and refuses unsafe or unverified chat", async () => {
+  const allow = chatLimit()
+  for (let i = 0; i < 5; i++) expect(allow("fan", i)).toBe(true)
+  expect(allow("fan", 9999)).toBe(false)
+  expect(allow("second", 9999)).toBe(true)
+  expect(allow("fan", 10000)).toBe(true)
+  expect(await moderate("a personal insult", async () => ({ safe: false }))).toBe(false)
+  await expect(moderate("hello", async () => ({ safe: "true" }))).rejects.toThrow()
+  await expect(moderate("hello")).rejects.toThrow()
+})
+
+it("answers only supported questions from recorded facts and excludes extras", async () => {
+  const wide = nextRow("demo", undefined, "wide")
+  const balls = [publicBall(wide), publicBall(nextRow("demo", wide, "four"))]
+  const generate = vi.fn(async () => ({ intent: "top", answer: "999" }))
+  expect(await answer("Who is the top scorer?", balls, generate)).toContain("Arun · 4")
+  expect(await answer("Who will win?", balls, generate)).toContain("can’t answer")
+  expect(generate).toHaveBeenCalledTimes(1)
+  expect(await answer("Current score?", balls, generate)).toContain("can’t answer")
+  expect(await answer("How many wickets?", [])).toContain("can’t answer")
+})
+
+it("rejects invented commentary and requires three distinct highlights", async () => {
+  const ball = publicBall(nextRow("demo", undefined, "four"))
+  expect(await writeLine(async () => ({ line: "That’s four!" }), ball)).toBe("That’s four!")
+  await expect(writeLine(async () => ({ line: "Four! Reaches 100!" }), ball)).rejects.toThrow()
+  await expect(highlights(async () => ({ indexes: [0,0,1] }), [ball])).rejects.toThrow()
+  const result = await highlights(async () => ({ indexes: [0,1,3] }), [ball])
+  expect(result).toHaveLength(3)
+  expect(result[2]).toContain("Arun hit 4")
+})
+
+it("uses the REST response envelope and rejects HTTP failures without leaking the key", async () => {
+  vi.stubEnv("GEMINI_API_KEY", "test-only")
+  vi.stubEnv("GEMINI_MODEL", "test-model")
+  const fetch = vi.fn().mockResolvedValueOnce(Response.json({
+    candidates: [{ content: { parts: [{ text: '{"safe":true}' }] } }],
+  })).mockResolvedValueOnce(new Response(null, { status: 429 }))
+  vi.stubGlobal("fetch", fetch)
+  try {
+    const generate = gemini()!
+    expect(await moderate("Great shot", generate)).toBe(true)
+    expect(fetch.mock.calls[0][0]).not.toContain("test-only")
+    await expect(moderate("Nice", generate)).rejects.toThrow("Generation unavailable")
+  } finally {
+    vi.unstubAllEnvs()
+    vi.unstubAllGlobals()
+  }
+})
+
+it("broadcasts three equivalent deliveries while one generation is still pending", async () => {
+  let last: Row | undefined
+  let resolve!: (output: unknown) => void
+  const generate = vi.fn(() => new Promise<unknown>(done => { resolve = done }))
+  const saveLine = vi.fn()
+  const store = {
+    async advance() {
+      last = nextRow("demo", last, "four")
+      return { row: last, settled: false }
+    },
+    ball: publicBall, saveLine,
+  } as unknown as MatchStore
+  const publish = vi.fn()
+  const live = liveMatch(store, publish, generate)
+  for (let i = 0; i < 3; i++) await live.tick()
+  expect(generate).toHaveBeenCalledTimes(1)
+  expect(publish.mock.calls.map(([b]) => b.seq)).toEqual([1,2,3])
+  resolve({ line: "Four!" })
+  await expect.poll(() => saveLine.mock.calls).toEqual([["four", "Four!"]])
+  expect(publish.mock.calls.at(-1)?.[0].type).toBe("commentary")
+})

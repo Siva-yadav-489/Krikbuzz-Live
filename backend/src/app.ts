@@ -5,15 +5,18 @@ import { fileURLToPath } from "node:url"
 import { requireUser } from "./middleware/auth.js"
 import { authRoutes } from "./modules/auth/auth.routes.js"
 import type { AuthService } from "./modules/auth/auth.service.js"
+import type { Live } from "./modules/matches/live.js"
+import { matchRoutes } from "./modules/matches/routes.js"
 
 type AppOptions = {
   clientOrigin: string
   serveFrontend?: boolean
   auth?: AuthService
+  live?: Live
   checkDatabase?: () => Promise<void>
 }
 
-export function createApp({ clientOrigin, serveFrontend = false, auth, checkDatabase }: AppOptions) {
+export function createApp({ clientOrigin, serveFrontend = false, auth, live, checkDatabase }: AppOptions) {
   const app = express()
   if (process.env.RENDER === "true") app.set("trust proxy", 1)
   app.use("/api", cors({
@@ -46,7 +49,8 @@ export function createApp({ clientOrigin, serveFrontend = false, auth, checkData
 
   if (auth) {
     app.use("/api/auth", express.json({ limit: "8kb" }), authRoutes(auth))
-    app.post("/api/matches/:id/simulate", requireUser(auth, "admin"), (_req, res) => {
+    if (live) app.use("/api/matches", express.json({ limit: "8kb" }), matchRoutes(auth, live))
+    else app.post("/api/matches/:id/simulate", requireUser(auth, "admin"), (_req, res) => {
       res.status(503).json({ error: "Match storage unavailable." })
     })
   } else {
