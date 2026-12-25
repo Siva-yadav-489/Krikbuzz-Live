@@ -33,7 +33,7 @@ export function AuthForm({ onSuccess }: { onSuccess: (session: Session) => void 
   return (
     <>
       <h1>{signup ? "Create account" : "Welcome back"}</h1>
-      <p className="mt-2 mb-8 text-slate-600">
+      <p className="mt-2 mb-6 hint">
         {signup ? "Join the match centre as a fan." : "Sign in to your cricket match centre."}
       </p>
       <form key={String(signup)} onSubmit={submit} className="grid gap-5">
@@ -66,12 +66,12 @@ export function AuthForm({ onSuccess }: { onSuccess: (session: Session) => void 
             </button>
           </div>
         </div>
-        {error && <p role="alert" className="text-sm text-red-800">{error}</p>}
+        {error && <p role="alert" className="text-sm font-semibold">{error}</p>}
         <button className="action mt-2" disabled={busy}>
           {busy ? "Please wait…" : signup ? "Create account" : "Sign in"} <ArrowRight size={19} />
         </button>
       </form>
-      <p className="mt-7 text-center text-sm text-slate-600">
+      <p className="mt-6 text-center hint">
         {signup ? "Already have an account?" : "New to Krikbuzz?"}{" "}
         <button className="font-bold text-primary hover:underline" type="button" disabled={busy}
           onClick={() => { setError(""); setVisible(false); setSignup(!signup) }}>

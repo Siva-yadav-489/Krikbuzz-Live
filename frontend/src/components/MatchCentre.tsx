@@ -1,11 +1,11 @@
 import { useState, type FormEvent } from "react"
-import { ArrowRight, Check, LockKeyhole, LogOut, RefreshCw, Send, Trophy } from "lucide-react"
+import { Check, CircleUserRound, LockKeyhole, LogOut, RefreshCw, Send, Trophy } from "lucide-react"
 import { abbreviations, buckets, oversPerInnings, teams, type Ball, type Match, type WindowKey } from "@krikbuzz/shared"
-import { type Account, useSend } from "../hooks/useSend"
 import { useMatch } from "../hooks/useMatch"
-import { Voice } from "./Voice"
+import { type Account, useSend } from "../hooks/useSend"
 import { BallFeed, BallSymbol } from "./BallFeed"
 import { InningsHighlights } from "./InningsHighlights"
+import { Voice } from "./Voice"
 import { pickKey, PredictionResult } from "./PredictionResult"
 
 function Score({ last, balls }: { last: Ball; balls: Ball[] }) {
@@ -15,18 +15,24 @@ function Score({ last, balls }: { last: Ball; balls: Ball[] }) {
   const detail = target === null ? finished ? `${chasing} need ${runs + 1} to win` : `${first} batting first` :
     finished ? margin === 0 ? "Match tied" : margin > 0 ? `${chasing} win` : `${first} win by ${-margin} runs` :
     `${chasing} need ${target - runs} from ${oversPerInnings * 6 - last.legalBalls} balls`
+  const current = balls.filter(b => b.cycle === last.cycle && b.innings === innings && b.over === last.over)
   return <>
-    <h1>{teams[innings - 1]}</h1>
-    <div className="total" aria-live="polite" aria-atomic="true">
-      {runs}<span>/{wickets}</span> <small>{last.overs} ov</small>
+    <div className="teams" aria-live="polite" aria-atomic="true">
+      {teams.map((name, index) => {
+        const batting = index === innings - 1
+        return <div className={batting ? "team batting" : "team"} key={name}>
+          <span className="crest" data-team={abbreviations[index]} aria-hidden="true">{abbreviations[index]}</span>
+          <span className="team-name">{name}</span>
+          {batting ? <span className="total"><small>{last.overs} ov</small> {runs}/{wickets}</span>
+            : <span className="other-score">{target ? `${target - 1} runs` : "Yet to bat"}</span>}
+        </div>
+      })}
     </div>
-    <div className="match-detail flex flex-wrap gap-x-5 gap-y-1 text-sm">
-      <b>CRR {last.runRate?.toFixed(2) ?? "—"}</b>{target && <b>Target {target}</b>}<span>{detail}</span>
-    </div>
+    <div className="match-detail"><span>{detail}</span><span>CRR <b>{last.runRate?.toFixed(2) ?? "—"}</b></span></div>
     <div className="over">
       <span>Over {last.over}</span>
-      {balls.filter(b => b.cycle === last.cycle && b.innings === innings && b.over === last.over).map(b =>
-        <BallSymbol key={b.seq} ball={b}/>)}
+      {current.map(b => <BallSymbol key={b.seq} ball={b}/>)}
+      {target && <span className="target">Target <b>{target}</b></span>}
     </div>
   </>
 }
@@ -136,27 +142,35 @@ export function MatchCentre({ account }: { account: Account }) {
   return <main className="centre">
     <header className="mast">
       <div className="wrap">
-        <div className="brand">Krikbuzz<span>Live</span></div>
-        {account.session ? <button onClick={account.logout}><span>{account.session.user.name}</span> Sign out <LogOut size={16}/></button> :
-          <button onClick={account.login}>Sign in <ArrowRight size={16}/></button>}
+        <div className="brand"><img alt="" src="/icon.svg" width="28" height="28"/>Krikbuzz<span>Live</span></div>
+        {account.session ? <div className="account">
+          <span className="account-name" title={account.session.user.name}>{account.session.user.name}</span>
+          <button className="sign-out" onClick={account.logout} aria-label="Sign out" title="Sign out">
+            <span>Sign out</span><LogOut size={16} aria-hidden="true"/>
+          </button>
+        </div> : <button onClick={account.login}><CircleUserRound size={16}/> Sign in</button>}
       </div>
     </header>
-    <div className="score">
-      <div className="wrap">
-        <div className="eyebrow"><b role="status">{status}</b> · {abbreviations.join(" v ")} · IPL 2026 final · Simulation</div>
-        {last ? <Score last={last} balls={balls}/> : <h1>{disconnected ? "Score unavailable" : "Waiting for the first ball…"}</h1>}
-        {disconnected && <div className="mt-4 flex gap-4 items-center text-sm">
-          {last && <span>Last update {new Date(last.time).toLocaleString()}</span>}
-          <button onClick={retry} className="flex items-center gap-1"><RefreshCw size={15}/> Retry</button>
-        </div>}
-      </div>
-    </div>
-    <div className="wrap">
+    <div className="wrap workspace">
+      <div className="score-stack">
+        <section className="panel score">
+          <div className="match-meta">
+            <h1>IPL 2026 <span>·</span> Final</h1>
+            <span>Simulation</span>
+            <b role="status" className={status === "Live" ? "live" : undefined}>{status}</b>
+          </div>
+          {last ? <Score last={last} balls={balls}/> : <p className="hint">{disconnected ? "Score unavailable" : "Waiting for the first ball…"}</p>}
+          {disconnected && <div className="retry">
+            {last && <span>Last update {new Date(last.time).toLocaleString()}</span>}
+            <button onClick={retry}><RefreshCw size={14}/> Retry</button>
+          </div>}
+        </section>
         {match?.summary && <InningsHighlights summary={match.summary}/>}
+      </div>
+      {match && <>
+        <FanZone match={match} account={account}/>
+        <BallFeed match={match} history={history} loadOlder={loadOlder} collapse={collapse}/>
+      </>}
     </div>
-    {match && <div className="wrap workspace">
-      <BallFeed match={match} history={history} loadOlder={loadOlder} collapse={collapse}/>
-      <FanZone match={match} account={account}/>
-    </div>}
   </main>
 }
