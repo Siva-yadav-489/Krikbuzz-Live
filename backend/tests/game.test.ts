@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest"
 import { nextRow, publicBall, type Row } from "../src/modules/matches/game.js"
-import { points } from "../src/modules/predictions/scoring.js"
+import { points } from "@krikbuzz/shared"
 import { answer } from "../src/modules/ai/ask.js"
 import { gemini, highlights, writeLine } from "../src/modules/ai/gemini.js"
 import { liveMatch } from "../src/modules/matches/live.js"

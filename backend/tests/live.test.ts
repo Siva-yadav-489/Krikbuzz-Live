@@ -13,7 +13,7 @@ import { userRepository } from "../src/modules/auth/auth.repository.js"
 import { matchStore } from "../src/modules/matches/store.js"
 import { liveMatch } from "../src/modules/matches/live.js"
 import { attachHub } from "../src/ws/hub.js"
-import { points } from "../src/modules/predictions/scoring.js"
+import { points, sameOver, type Ball } from "@krikbuzz/shared"
 
 const url = process.env.TEST_DATABASE_URL
 it.skipIf(!url)("checks the migrated match API, concurrency, restart and socket fan-out", async () => {
@@ -107,6 +107,18 @@ it.skipIf(!url)("checks the migrated match API, concurrency, restart and socket 
     }
     expect(last?.cycle).toBe(2)
     expect(last?.innings).toBe(1)
+    const recent = (await restored.snapshot()).balls
+    const oldest = recent[0]
+    expect(oldest.cycle).toBe(1)
+    expect(oldest.innings).toBe(2)
+    expect(recent.slice(0, -1).every(ball => sameOver(oldest, ball))).toBe(true)
+    const previous = await api.get(path + "/overs?before=" + oldest.seq).expect(200)
+    const page: Ball[] = previous.body.balls
+    expect(page.at(-1)?.seq).toBe(oldest.seq - 1)
+    expect(page.every(ball => sameOver(page[0], ball))).toBe(true)
+    expect(sameOver(page[0], oldest)).toBe(false)
+    await api.get(path + "/overs?before=1").expect(200, { balls: [] })
+    await api.get(path + "/overs?before=-1").expect(400)
     await expect.poll(async () => (await restored.snapshot()).summary?.innings).toBe(2)
     expect((await restored.snapshot()).summary?.highlights).toHaveLength(3)
     await restored.loadLines()

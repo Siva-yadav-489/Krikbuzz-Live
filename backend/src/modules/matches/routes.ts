@@ -25,6 +25,11 @@ export function matchRoutes(auth: AuthService, live: Live) {
     if (req.params.id !== store.id) return res.status(404).json({ error: "Unknown match." })
     next()
   })
+  router.get("/:id/overs", async (req, res) => {
+    const before = cursor(req.query.before)
+    if (!before || before > 2147483647) return res.status(400).json({ error: "Invalid sequence." })
+    res.json({ balls: await store.recentOvers(before) })
+  })
   router.get("/:id/balls", async (req, res) => {
     let since = cursor(req.query.since)
     if (since === null) return res.status(400).json({ error: "Invalid sequence." })

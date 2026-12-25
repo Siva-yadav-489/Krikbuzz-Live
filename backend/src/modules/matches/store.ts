@@ -1,8 +1,8 @@
-import { and, desc, eq, gt, isNull, lte, sql } from "drizzle-orm"
+import { and, desc, eq, gt, isNull, lt, lte, sql } from "drizzle-orm"
 import type { Ball, Match, Prediction, Rank, User, WindowKey } from "@krikbuzz/shared"
 import type { openDatabase } from "../../db/index.js"
 import { commentary, deliveries as d, messages, predictions as p, summaries, users } from "../../db/schema.js"
-import { points } from "../predictions/scoring.js"
+import { points, sameOver } from "@krikbuzz/shared"
 import { ended, nextRow, nextWindow, publicBall, type Row } from "./game.js"
 
 type Database = ReturnType<typeof openDatabase>["db"]
@@ -33,7 +33,26 @@ export function matchStore(db: Database, id = "demo") {
     return rows.map(ball)
   }
 
-  // A cycle has at most two short innings. Read backwards via the primary key.
+  // Read backwards through complete overs. Wides and no-balls make fixed row limits unreliable.
+  async function recentOvers(before?: number, count = 1): Promise<Ball[]> {
+    const rows: Row[] = []
+    let cursor = before
+    let groups = 0
+    for (;;) {
+      const page = await db.select().from(d).where(and(match, cursor === undefined ? undefined : lt(d.seq, cursor)))
+        .orderBy(desc(d.seq)).limit(24)
+      for (const row of page) {
+        if (!rows.length || !sameOver(row, rows[rows.length - 1])) {
+          if (++groups > count) return rows.reverse().map(ball)
+        }
+        rows.push(row)
+        cursor = row.seq
+      }
+      if (page.length < 24) return rows.reverse().map(ball)
+    }
+  }
+
+  // Read the current innings backwards via the primary key.
   async function inningsRows(last: Row) {
     const rows: Row[] = []
     let cursor = last.seq
@@ -91,20 +110,20 @@ export function matchStore(db: Database, id = "demo") {
   }
 
   async function snapshot(): Promise<Match> {
-    const rows = await db.select().from(d).where(match).orderBy(desc(d.seq)).limit(24)
+    const balls = await recentOvers(undefined, 2)
     const chat = await db.select({ name: users.name, text: messages.text, time: messages.time, id: messages.id })
       .from(messages).innerJoin(users, eq(messages.userId, users.id))
       .where(eq(messages.matchId, id)).orderBy(desc(messages.id)).limit(40)
     const [summary] = await db.select().from(summaries).where(eq(summaries.matchId, id))
       .orderBy(desc(summaries.cycle), desc(summaries.innings)).limit(1)
-    return { id, next: nextWindow(rows[0]), balls: rows.reverse().map(ball),
+    return { id, next: balls.at(-1)?.next ?? nextWindow(), balls,
       chat: chat.reverse(), leaderboard: await leaderboard(), summary: summary ?? null }
   }
 
   // Concurrent page loads can share one snapshot. Never reuse a completed read.
   let reading: Promise<Match> | undefined
   return {
-    id, latest, history, advance, predict, leaderboard, ball, inningsRows,
+    id, latest, history, recentOvers, advance, predict, leaderboard, ball, inningsRows,
     snapshot() {
       reading ??= snapshot().finally(() => { reading = undefined })
       return reading

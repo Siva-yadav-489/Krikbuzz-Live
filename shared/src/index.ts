@@ -34,6 +34,17 @@ export const chatSchema = z.strictObject({ text: z.string().trim().min(1).max(30
 export const askSchema = z.strictObject({ question: z.string().trim().min(1).max(300) })
 
 export type WindowKey = { cycle: number; innings: number; over: number }
+
+export function sameOver(a: WindowKey, b: WindowKey) {
+  return a.cycle === b.cycle && a.innings === b.innings && a.over === b.over
+}
+
+export function points(runs: number, bucket: Prediction["bucket"]) {
+  const actual = runs <= 5 ? 0 : runs <= 10 ? 1 : 2
+  const distance = Math.abs(actual - buckets.indexOf(bucket))
+  return distance === 0 ? 10 : distance === 1 ? 3 : 0
+}
+
 export type Ball = WindowKey & {
   type: "ball"
   matchId: string
