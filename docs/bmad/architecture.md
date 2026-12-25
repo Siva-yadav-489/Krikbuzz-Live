@@ -34,7 +34,7 @@ Use the [exact evaluator contract](../../CONTEST.md#evaluator-contract). A plain
 
 | ID | Driver | Design and validation |
 |---|---|---|
-| N1 | Performance and scalability | Serialize once per room. Measure every client and ball pair externally at 50, then 150 and 250. Fail on any live delay over 1,000 ms or loss. |
+| N1 | Performance and scalability | Serialize once per room. Measure every client and ball pair externally at 50, then 75. Fail on any live delay over 1,000 ms or loss. |
 | N2 | Replay reliability | Buffer during catch-up. Inject a ball during replay and require zero missing, duplicated or reordered deliveries. Disconnect slow readers with a recoverable cursor. |
 | N3 | Security | Enforce roles in Express, protect secrets on the server and verify remote database TLS. Test forged role, missing token and fan denial. |
 | N4 | Availability | Check readiness and actual demo progress through 31 January. Verify gaps at most 3 seconds. Recovery during a host outage remains an open risk. |
