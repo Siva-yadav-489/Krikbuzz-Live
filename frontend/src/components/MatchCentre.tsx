@@ -1,13 +1,11 @@
 import { useState, type FormEvent } from "react"
 import { ArrowRight, Check, LockKeyhole, LogOut, RefreshCw, Send, Trophy } from "lucide-react"
-import { abbreviations, buckets, oversPerInnings, teams, type Ball, type Match, type Session, type WindowKey } from "@krikbuzz/shared"
-import { ApiError, request } from "../api/client"
+import { abbreviations, buckets, oversPerInnings, teams, type Ball, type Match, type WindowKey } from "@krikbuzz/shared"
+import { type Account, useSend } from "../hooks/useSend"
 import { useMatch } from "../hooks/useMatch"
 import { Voice } from "./Voice"
 import { BallFeed, BallSymbol } from "./BallFeed"
 import { pickKey, PredictionResult } from "./PredictionResult"
-
-type Account = { session?: Session; login: () => void; logout: () => void }
 
 function Score({ last, balls }: { last: Ball; balls: Ball[] }) {
   const { innings, runs, wickets, target, finished } = last
@@ -30,29 +28,6 @@ function Score({ last, balls }: { last: Ball; balls: Ball[] }) {
         <BallSymbol key={b.seq} ball={b}/>)}
     </div>
   </>
-}
-
-function useSend({ session, login, logout }: Account) {
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState("")
-  async function send(path: string, body: unknown) {
-    if (!session) { login(); return }
-    if (busy) return
-    setBusy(true)
-    setError("")
-    try {
-      return await request("/api/matches/demo/" + path, {
-        method: "POST", headers: { Authorization: "Bearer " + session.token, "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-      }) as { answer?: string }
-    } catch (e) {
-      if (e instanceof ApiError && e.status === 401) { logout(); login() }
-      setError(e instanceof ApiError ? e.message : "Check your connection and try again.")
-    } finally {
-      setBusy(false)
-    }
-  }
-  return { send, busy, error }
 }
 
 function Prediction({ next, account, current }: { next: WindowKey; account: Account; current?: Ball }) {
