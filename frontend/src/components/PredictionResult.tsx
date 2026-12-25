@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react"
-import { X } from "lucide-react"
+import { Check, Target, X } from "lucide-react"
 import { buckets, points, type Ball, type WindowKey } from "@krikbuzz/shared"
 import { groupOvers } from "../hooks/useMatch"
 import { overRuns } from "./BallFeed"
@@ -23,9 +23,12 @@ function Notice({ id, group }: { id: string; group: Ball[] }) {
   if (!pick || !visible) return null
   const runs = overRuns(group)
   const earned = points(runs, pick)
-  return <div className="prediction-result" role="status">
+  const outcome = earned === 10 ? "correct" : earned === 3 ? "close" : "missed"
+  const Icon = outcome === "correct" ? Check : outcome === "close" ? Target : X
+  return <div className="prediction-result" data-outcome={outcome} role="status">
+    <span className="result-icon" aria-hidden="true"><Icon size={18} strokeWidth={2.4}/></span>
     <div>
-      <b>{earned === 10 ? "Correct!" : earned === 3 ? "Close!" : "Missed this time"} · +{earned} points</b>
+      <b>{outcome === "correct" ? "Correct!" : outcome === "close" ? "Close!" : "Missed this time"} · +{earned} points</b>
       <p>Over {group[0].over} · You picked {pick} · {runs} {runs === 1 ? "run" : "runs"} scored</p>
     </div>
     <button onClick={() => setVisible(false)} aria-label="Dismiss prediction result"><X size={18}/></button>

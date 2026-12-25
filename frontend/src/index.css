@@ -207,10 +207,39 @@ details[open] summary svg:last-child, .panel-toggle[aria-expanded=true] svg:last
 .prediction-status, .prediction-in-play { font-size: 12px; gap: 5px; }
 .prediction-status:has(svg) { color: var(--foreground); }
 .prediction-in-play { margin-top: 6px; }
-.prediction-result { position: fixed; z-index: 10; bottom: max(1.4rem, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); width: min(92%, 410px); display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding: 1rem .6rem 1rem 1.15rem; color: white; background: #073d32; border-radius: .9rem; box-shadow: 0 6px 26px #062e2733; }
-.prediction-result b { color: #dafa70; }
-.prediction-result p { margin-top: .2rem; font-size: .88rem; }
-.prediction-result button { padding: .75rem; }
+.prediction-result {
+  position: fixed;
+  bottom: max(20px, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: min(92%, 392px);
+  padding: 12px 12px 12px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--rule);
+  background: #fafbfc;
+  box-shadow: 0 4px 20px #20212420;
+  z-index: 8;
+}
+.prediction-result[data-outcome="correct"] { --accent: #096b40; --wash: #d9f5e6; }
+.prediction-result[data-outcome="close"] { --accent: #865400; --wash: #ffefbf; }
+.prediction-result[data-outcome="missed"] { --accent: #b1203a; --wash: #ffe2e8; }
+.prediction-result b, .result-icon { color: var(--accent); }
+.result-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--wash);
+}
+.prediction-result p { font-size: 13px; margin-top: 2px; }
+.prediction-result button { margin-left: auto; padding: 6px; color: var(--muted); border-radius: 50%; }
+.prediction-result button:hover { background: var(--soft); }
 
 .panel-toggle { width: 100%; font: inherit; letter-spacing: inherit; }
 .rank { padding: 12px 0; gap: 12px; font-size: 13px; overflow-wrap: anywhere; }
