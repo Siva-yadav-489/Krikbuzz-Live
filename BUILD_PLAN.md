@@ -1,6 +1,6 @@
 # Delivery and verification plan
 
-The agreed features are implemented locally. All three migrations are on Supabase. The priority now is real Gemini access, deployment and public verification. See [current status](README.md) and [the evaluator contract](CONTEST.md).
+The agreed features are implemented locally. All three migrations are on Supabase. Live Gemini smoke tests passed locally. Next, confirm the project quotas, deploy and test the public link. See [current status](README.md) and [the evaluator contract](CONTEST.md).
 
 ## Schedule and release criteria
 
@@ -30,7 +30,9 @@ Follow the [Phase 1 setup walkthrough](SETUP.md) for Supabase, Drizzle, Vitest, 
 - [x] Run automated tests, both deployment builds, the local development proxy and the Express production shell.
 - [x] Generate and inspect the namespace migration. Apply twice and check it through Drizzle on disposable PostgreSQL 17.
 - [x] Apply `0000_app_schema` on Supabase and verify the namespace and Drizzle migration history.
-- [ ] Connect Gemini. Recheck model availability and quota.
+- [x] Connect Gemini and verify Fan Chat moderation with real requests.
+- [x] Test live commentary, questions and highlights using Gemini 3.5 Flash-Lite.
+- [ ] Compare measured usage with the project's AI Studio quotas before deployment.
 - [ ] Deploy Vercel and Render. Verify the frontend status and network requests on the public hosts.
 - [x] At M1 add JWT validation, role checks, login and signup screens and cross-origin support. Apply the users migration.
 - [x] Implement the simulator, admin trigger, replay, predictions, moderated chat, questions, AI cache, highlights, offline scorecard and voice input. Apply migration 0002.
@@ -38,18 +40,20 @@ Follow the [Phase 1 setup walkthrough](SETUP.md) for Supabase, Drizzle, Vitest, 
 
 ### Gemini
 
-1. No Gemini account quota or model is confirmed. Create a project and [backend API key](https://ai.google.dev/gemini-api/docs/api-key) in Google AI Studio. Check [active model limits](https://aistudio.google.com/rate-limit) for requests per minute, tokens per minute and requests per day. Record model, date and limits without credentials.
+1. On 25 Dec 2026, `gemini-3.5-flash-lite` passed the metadata lookup and two moderation requests. Check [active model limits](https://aistudio.google.com/rate-limit) for requests per minute, tokens per minute and requests per day. Record limits without credentials.
 2. The screenshot shows free standard input/output for the displayed pricing row. It does not identify the model or establish project quotas. Check [pricing and data use](https://ai.google.dev/gemini-api/docs/pricing) before sending content. Send minimum relevant text, with no account identifiers, secrets or raw user records. Tell users about AI processing.
-3. Test one synthetic outcome, one moderation input and one question. Log latency, token counts and failures by feature. Reserve capacity for interactive requests and bound background retries. Count calls as new outcome generations plus retries, moderation, questions and later innings summaries. Repeated balls add no call on cache hits.
+3. On 25 Dec the 18 latest completed innings averaged 126.9 deliveries. At 2.5 seconds per delivery, continuous viewing would use about 272 summary calls per day (34,560 / 126.9). This is a projection. With no connected viewers, summary calls drop to zero. On return the latest pending innings can use one call. The simulator still runs. With all 11 lines cached, commentary costs zero calls on repeat outcomes.
+   - Estimate daily calls as messages passing local checks + new question classifications + viewed or resumed summaries + commentary misses and retries. Include local development if it shares the project. Check both peak requests per minute and daily totals. Allow room for chat bursts.
+   - If the measured budget is too small, prioritize chat moderation. Consider generating optional summaries on explicit expansion. This would trade immediate G2 highlights for lower usage. Never publish unchecked messages to save requests.
 4. [Gemini quotas apply per project](https://ai.google.dev/gemini-api/docs/rate-limits). Rotate exposed or expiring credentials for security. Changing keys in the same project adds no quota. If usage approaches limits, reduce repeated work, defer optional G2 and assess a supported free model against the same tests before switching.
 
 ## Feature acceptance tests
 
 1. **Deployment first.** Publish the shell on Vercel and Express on Render. Confirm the final public hostname can route HTTP and upgrade a real WebSocket at the required paths as soon as M3 exists. Keep a repeatable smoke test. Never assume the development proxy runs in production.
 2. **M1.** Persist users, hash passwords with a maintained library, issue bearer tokens and enforce roles in Express. Test duplicate email, invalid credentials, missing or invalid token, fake admin fields on signup, fan denial and admin success. Keep real admin credentials private.
-3. **M2.** Generate deliveries on the server even without viewers. Aim for 2.5 seconds between balls to leave timing margin. Persist before publishing. Test consecutive wides and no-balls, extras, wickets, zero legal balls, over rollover, innings changes, restarts and multiple demo loops. Compute overs with quotient and remainder by six. Run rate is runs × 6 / legal deliveries with an explicit zero-ball display. Compare reconstructed and live scores after each event.
+3. **M2.** Generate deliveries on the server even without viewers. Aim for 2.5 seconds between balls to leave timing margin. Persist before publishing. Test consecutive wides and no-balls, extras, wickets, zero legal balls, over rollover, innings changes, restarts and multiple demo loops. Compute overs with quotient and remainder by six. Run rate is runs × 6 / legal deliveries with an explicit zero-ball display. Compare reconstructed and live scores after each event. Check the 120-legal-ball limit and five-bowler rotation. Verify the two latest over groups, then load history one over at a time across innings and game boundaries.
 4. **M3.** Test two matches for isolation, then run the load matrix below. Disconnect after sequence 40, generate 41–44, reconnect with 40 and inject 45 during replay. Both HTTP catch-up and socket clients must agree on the ordered history. Test reconnect across a demo restart and an up-to-date cursor. Never drop history to limit response size.
-5. **M4.** Serialize the first delivery and prediction lock against the same over. Even an illegal opening delivery starts the over. Race two submissions, repeat after lock and retry scoring after restart. Check totals of 0, 5, 6, 10 and 11 including extras. Show updated ranks in two browsers. Working interpretation of “next” is either adjacent bucket for 3 points, distant bucket 0. Confirm if clarified.
+5. **M4.** Serialize the first delivery and prediction lock against the same over. Even an illegal opening delivery starts the over. Race two submissions, repeat after lock and retry scoring after restart. Check totals of 0, 5, 6, 10 and 11 including extras. Show updated ranks in two browsers. Confirm the submitting tab shows actual runs, bucket and awarded points for seven seconds and allows early dismissal. Working interpretation of “next” is either adjacent bucket for 3 points, distant bucket 0. Confirm if clarified.
 6. **M5.** Test two fans and two matches. Permit five messages in a rolling ten seconds per fan, reject the sixth (proposed 429), then verify expiry. Moderate before saving or broadcasting. Verify abusive content returns 422 and never appears in another tab. Simulate provider failure and show a retryable error without publishing unchecked text.
 7. **M6(a).** Follow the [outcome cache design](ARCHITECTURE.md#commentary-on-every-ball-with-gemini-reuse). Send three identical unseen outcomes concurrently. Expect one successful generation in the absence of retries and three linked lines. Restart and repeat with zero additional calls. Contrast four byes and a boundary. Test malformed output, 429s, timeouts, out-of-order updates and worker crashes. Count missing lines after recovery and disclose any gap.
 8. **M6(b).** Test top scorer against a fixed scorecard, ties, unknown players, empty data, unsupported forecasts and prompts requesting invented statistics. Verify every number against the same stored snapshot. Refuse when evidence is missing.

@@ -1,6 +1,6 @@
 # Krikbuzz-Live
 
-A mobile cricket match centre in development for AccioJob India AI Open. A looping five-over match runs on Express and Supabase PostgreSQL. React renders the live score, predictions, standings, chat and match questions. Use Node.js 22.12+ and pnpm 10.19.0.
+A mobile cricket match centre in development for AccioJob India AI Open. A looping T20 simulation runs on Express and Supabase PostgreSQL. React renders the live score, predictions, standings, chat and match questions. Use Node.js 22.12+ and pnpm 10.19.0.
 
 ## Run locally
 
@@ -27,9 +27,13 @@ On a fresh checkout, copy [backend/.env.example](backend/.env.example) to `backe
 | `pnpm build` | Compile the library and both apps |
 | `pnpm start` | After a full build, serve the UI and API together on port 3000 |
 
-**Supabase verified on 25 Dec 2026.** Migrations 0000–0002 are applied. Check `GET /api/ready` for application database access. Starting a configured server writes live demo deliveries every 2.5 seconds. Use a disposable local database for tests and run one simulator per database. [Testing and setup](SETUP.md) explains how.
+**Supabase verified on 25 Dec 2026.** Migrations 0000–0002 are applied. Check `GET /api/ready` for application database access. Starting a configured server writes live demo deliveries on a 2.5-second target interval, including database work. Use a disposable local database for tests and run one simulator per database. [Testing and setup](SETUP.md) explains how.
 
-Open the scorecard without signing in. Choose **Sign in → Create account** to try predictions, chat and Ask. No hosted test logins have been seeded. Admin roles require a trusted database operator. Gemini requires two [private backend settings](SETUP.md#3-connect-gemini). Without them, score events have plain outcome labels, chat cannot publish, supported questions use deterministic answers and highlights are unavailable.
+The demo uses the [starting XIs from the 31 May 2026 IPL final](https://www.tribuneindia.com/news/sports/ipl-2026-royal-challengers-bengaluru-wins-toss-opts-to-field-vs-gujarat-titans-in-final/amp). Gujarat Titans bat first against Royal Challengers Bengaluru. The simulation generates its own deliveries and scores.
+
+Open the scorecard without signing in. The current and previous overs are visible by default. Select **Load previous over** to enable infinite scroll and **Latest overs** to return to the live view. When you pick a range, all three options lock for that over. A checkmark confirms the saved range. When the predicted over begins, the card keeps your pick visible and opens the next prediction. After a predicted over ends, a seven-second notice shows the pick, actual runs and points.
+
+Choose **Sign in → Create account** to try predictions, chat and Ask. No hosted test logins have been seeded. Admin roles require a trusted database operator. Gemini requires two [private backend settings](SETUP.md#3-connect-gemini). Without them, score events have plain outcome labels, fan chat is read-only, supported questions use deterministic answers and highlights are unavailable.
 
 ## Contest and progress
 
@@ -40,13 +44,13 @@ Submit by 27 Dec 2026, 11:59 PM IST. Review operations at results on 11 Jan 2027
 | Feature | Status |
 |---|---|
 | Phase 1 local foundation | Shared package, separate env, tests and PostgreSQL migration verified locally |
-| Cloud setup | Supabase migration and connection verified. Vercel and Render configuration prepared. Gemini and public deployment checks pending |
+| Cloud setup | Supabase and Gemini access verified locally. Vercel and Render configuration prepared. Public deployment checks pending |
 | M1 | Signup, login, tab session, recovery and admin-only manual deliveries tested locally |
-| M2–M4 | Live T5 demo, replay, native WebSockets, predictions and rankings implemented. [Local load evidence](BUILD_PLAN.md#capacity-evidence) |
-| M5 | Match chat, rolling limit and moderation with fail-closed behavior. Live Gemini check pending |
-| M6 | Reusable outcome commentary and current-innings questions. Model behavior tested with substitutes. Live Gemini check pending |
+| M2–M4 | Live GT v RCB simulation, replay, native WebSockets, predictions and rankings implemented. [Local load evidence](BUILD_PLAN.md#capacity-evidence) |
+| M5 | Live Gemini moderation passed a local smoke test. Two WebSocket clients received only the approved message. Public verification pending |
+| M6 | Real Gemini commentary and current-innings questions tested locally. Try “Who is the top scorer?” or “What’s the score in the last over?” |
 | M7 | Responsive interface, keyboard controls, status messages and recovery. Manual screen-reader review pending |
-| G2 | Gemini selects three verified highlights per innings. Live check pending |
+| G2 | Real Gemini selected three verified highlights. During idle periods only the newest completed innings is queued for returning viewers |
 | PWA and voice | Offline scorecard tested locally. Voice input depends on browser support and consent. Real microphone test pending |
 | G1 and wicket notifications | Out of scope |
 
@@ -59,4 +63,7 @@ Submit by 27 Dec 2026, 11:59 PM IST. Review operations at results on 11 Jan 2027
 - Codex diagnosed the Supabase TLS trust error, added the public CA and checked that the hosted migration record matched the reviewed SQL.
 - Codex implemented M1 and tested it with synthetic local accounts. SQL review caught an omitted enum before deployment. The corrected migration passed locally and its checksum matched the hosted record.
 - Codex helped implement the simulator, replay, AI features, offline scorecard and UI. The [journal](ENGINEERING.md) records the tests, results and limitations.
-- Runtime Gemini uses only delivery facts for commentary, candidate facts for highlights and submitted text for moderation and question classification. Scores, rankings and answer numbers come from application code. No actual Gemini generation has been verified.
+- Runtime Gemini uses only delivery facts for commentary, candidate facts for highlights and submitted text for moderation and question classification. Scores, rankings and answer numbers come from application code. Codex verified moderation with two synthetic messages using Gemini 3.5 Flash-Lite. See the [test record](ENGINEERING.md#25-dec-2026--live-fan-chat-moderation).
+- Codex updated the demo rosters, corrected timer drift and implemented over history and prediction feedback. Browser checks used the running feed and a separate local database with test accounts.
+- Codex added the prediction lock and read-only chat state. Browser checks covered saved and rejected picks and missing moderation settings. Provider tests used a substitute for Gemini.
+- Codex reproduced the two Ask refusals and fixed quote handling, last-over scoring and repeated commentary requests. Real Gemini checks covered both questions, commentary and highlights. See [quota estimates and limits](BUILD_PLAN.md#gemini).
