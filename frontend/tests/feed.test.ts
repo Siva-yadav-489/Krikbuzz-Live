@@ -1,0 +1,49 @@
+import { expect, it } from "vitest"
+import { createElement } from "react"
+import { renderToStaticMarkup } from "react-dom/server"
+import { type Ball, type Match } from "@krikbuzz/shared"
+import { groupOvers, merge } from "../src/hooks/useMatch"
+import { BallFeed, overRuns } from "../src/components/BallFeed"
+
+function ball(seq: number, over: number, change: Partial<Ball> = {}): Ball {
+  return {
+    type: "ball", matchId: "demo", seq, cycle: 1, innings: 1, over, time: seq * 2500,
+    outcome: "single", batRuns: 1, extras: 0, legal: true, wicket: false,
+    batter: "Sai Sudharsan", bowler: "Bhuvneshwar Kumar", runs: seq, wickets: 0,
+    legalBalls: seq, overs: "0.1", runRate: 6, target: null, finished: false,
+    next: { cycle: 1, innings: 1, over: over + 1 }, commentary: null, ...change,
+  }
+}
+
+it("keeps the latest two overs complete by default and retains older groups when expanded", () => {
+  const balls = [ball(1, 1), ball(2, 2), ball(3, 2, { outcome: "wide", batRuns: 0, extras: 1, legal: false })]
+  const match: Match = { id: "demo", balls, chat: [], summary: null, leaderboard: [], next: balls[2].next }
+  const third = ball(4, 3)
+  const updated = merge(match, third)
+  expect(updated.balls.map(b => b.seq)).toEqual([2, 3, 4])
+  expect(overRuns(groupOvers(updated.balls)[0])).toBe(2)
+  expect(merge(updated, third)).toBe(updated)
+  expect(merge(match, third, true).balls.map(b => b.seq)).toEqual([1, 2, 3, 4])
+})
+
+it("separates repeated over numbers across innings and games", () => {
+  const balls = [ball(1, 1), ball(2, 1, { innings: 2 }), ball(3, 1, { cycle: 2 })]
+  expect(groupOvers(balls)).toHaveLength(3)
+})
+
+it("shows cricket delivery labels and hides sequence IDs in saved highlights and tooltips", () => {
+  const last = ball(3015, 9, { legalBalls: 54, runs: 72 })
+  const match: Match = {
+    id: "demo", balls: [last], chat: [], leaderboard: [], next: last.next,
+    summary: { cycle: 1, innings: 1, highlights: [
+      "Ball #2971 · Rahul Tewatia hit 4.", "8.6 · Rashid Khan hit 4.", "14 boundaries.",
+    ] },
+  }
+  const html = renderToStaticMarkup(createElement(BallFeed, {
+    match, history: "initial", loadOlder: async () => {}, collapse: () => {},
+  }))
+  expect(html).toContain("Rahul Tewatia hit 4.")
+  expect(html).toContain("8.6 · Rashid Khan hit 4.")
+  expect(html).toContain("<small>8.6</small>")
+  expect(html).not.toMatch(/2971|3015|Ball #|Sequence/)
+})

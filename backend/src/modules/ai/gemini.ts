@@ -1,5 +1,5 @@
 import { z } from "zod"
-import type { Ball, Outcome } from "@krikbuzz/shared"
+import { deliveryLabel, type Ball, type Outcome } from "@krikbuzz/shared"
 
 export type Generate = (instruction: string, data: unknown) => Promise<unknown>
 
@@ -51,7 +51,7 @@ export async function highlights(generate: Generate, balls: Ball[]) {
     `${balls.filter(b => b.batRuns === 4 || b.batRuns === 6).length} boundaries.`,
     `${balls.reduce((sum, b) => sum + b.extras, 0)} extras.`,
     ...balls.filter(b => b.wicket || b.batRuns >= 4).map(b =>
-      `Ball #${b.seq} · ${b.batter} ${b.wicket ? "lost their wicket" : "hit " + b.batRuns}.`),
+      `${deliveryLabel(b)} · ${b.batter} ${b.wicket ? "lost their wicket" : "hit " + b.batRuns}.`),
   ]
   const output = await generate('Pick the three most informative cricket highlights in order. Use three distinct zero-based indexes as {"indexes":[0,1,2]}.', facts)
   const { indexes } = z.object({ indexes: z.array(z.int().min(0).max(facts.length - 1)).length(3) }).parse(output)

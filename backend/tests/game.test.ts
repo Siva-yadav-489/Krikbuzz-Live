@@ -79,7 +79,7 @@ it("rejects invented commentary and requires three distinct highlights", async (
   await expect(highlights(async () => ({ indexes: [0,0,1] }), [ball])).rejects.toThrow()
   const result = await highlights(async () => ({ indexes: [0,1,3] }), [ball])
   expect(result).toHaveLength(3)
-  expect(result[2]).toContain("Sai Sudharsan hit 4")
+  expect(result[2]).toBe("0.1 · Sai Sudharsan hit 4.")
 })
 
 it("uses the REST response envelope and rejects HTTP failures without leaking the key", async () => {

@@ -67,6 +67,14 @@ export type Ball = WindowKey & {
   next: WindowKey
   commentary: string | null
 }
+
+// The sixth delivery is 8.6 even though the scoreboard already reads 9.0 overs.
+export function deliveryLabel({ over, legalBalls, legal }: Ball) {
+  const completed = over - 1
+  const position = legalBalls - completed * 6 + Number(!legal)
+  return `${completed}.${position}`
+}
+
 export type Chat = { name: string; text: string; time: number; id: number }
 export type Rank = { id: string; name: string; points: number }
 export type Summary = { cycle: number; innings: number; highlights: string[] }

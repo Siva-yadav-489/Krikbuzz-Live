@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react"
-import type { Ball, Match, Update } from "@krikbuzz/shared"
+import { useEffect, useRef, useState } from "react"
+import { sameOver, type Ball, type Match, type Update } from "@krikbuzz/shared"
 import { request } from "../api/client"
 
 const cacheKey = "krikbuzz.lastScore.ipl2026-final"
@@ -11,11 +11,24 @@ function cached(): Ball | null {
   }
 }
 
-export function merge(match: Match, event: Update): Match {
+// The array stays chronological for replay. Group by the full over key, including demo cycle.
+export function groupOvers(balls: Ball[]) {
+  const groups: Ball[][] = []
+  for (const ball of balls) {
+    const last = groups.at(-1)
+    if (last && sameOver(last[0], ball)) last.push(ball)
+    else groups.push([ball])
+  }
+  return groups
+}
+
+export function merge(match: Match, event: Update, expanded = false): Match {
   switch (event.type) {
-    case "ball":
+    case "ball": {
       if (event.seq <= (match.balls.at(-1)?.seq ?? 0)) return match
-      return { ...match, balls: [...match.balls.slice(-23), event], next: event.next }
+      const balls = [...match.balls, event]
+      return { ...match, balls: expanded ? balls : groupOvers(balls).slice(-2).flat(), next: event.next }
+    }
     case "commentary":
       return { ...match, balls: match.balls.map(ball => ball.outcome === event.outcome ?
         { ...ball, commentary: event.commentary } : ball) }
@@ -32,6 +45,34 @@ export function useMatch() {
   const [saved, setSaved] = useState(cached)
   const [status, setStatus] = useState("Connecting")
   const [attempt, retry] = useState(0)
+  const expanded = useRef(false)
+  const pending = useRef(false)
+  const [history, setHistory] = useState<"initial" | "loading" | "expanded" | "failed">("initial")
+
+  async function loadOlder() {
+    const before = match?.balls[0]?.seq
+    if (!before || before <= 1 || pending.current) return
+    pending.current = true
+    expanded.current = true
+    setHistory("loading")
+    try {
+      const data = await request("/api/matches/demo/overs?before=" + before) as { balls: Ball[] }
+      if (data.balls.at(-1)?.seq !== before - 1) throw new Error("Incomplete over")
+      setMatch(old => old?.balls[0]?.seq === before ? { ...old, balls: [...data.balls, ...old.balls] } : old)
+      setHistory("expanded")
+    } catch {
+      setHistory("failed")
+    } finally {
+      pending.current = false
+    }
+  }
+
+  function collapse() {
+    expanded.current = false
+    setHistory("initial")
+    setMatch(old => old && ({ ...old, balls: groupOvers(old.balls).slice(-2).flat() }))
+  }
+
   useEffect(() => {
     const controller = new AbortController()
     const { signal } = controller
@@ -94,7 +135,8 @@ export function useMatch() {
             reset()
             setStatus(seq < (last?.seq ?? 0) ? "Syncing" : "Live")
           }
-          setMatch(old => old && merge(old, event))
+          const keepHistory = expanded.current
+          setMatch(old => old && merge(old, event, keepHistory))
         }
         ws.onclose = reconnect
       } catch {
@@ -109,5 +151,5 @@ export function useMatch() {
       socket?.close()
     }
   }, [attempt])
-  return { match, last: match?.balls.at(-1) ?? saved, status, retry: () => retry(n => n + 1) }
+  return { match, last: match?.balls.at(-1) ?? saved, status, history, loadOlder, collapse, retry: () => retry(n => n + 1) }
 }

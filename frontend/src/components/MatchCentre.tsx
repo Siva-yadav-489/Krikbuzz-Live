@@ -4,18 +4,9 @@ import { abbreviations, buckets, oversPerInnings, teams, type Ball, type Match, 
 import { ApiError, request } from "../api/client"
 import { useMatch } from "../hooks/useMatch"
 import { Voice } from "./Voice"
+import { BallFeed, BallSymbol } from "./BallFeed"
 
-const labels = {
-  dot: "Dot ball", single: "One run", double: "Two runs", three: "Three runs", four: "Four!",
-  six: "Six!", wicket: "Wicket!", noBall: "No-ball", wide: "Wide", bye: "One bye", legBye: "One leg bye",
-}
 type Account = { session?: Session; login: () => void; logout: () => void }
-
-function symbol(b: Ball) {
-  if (b.wicket) return "W"
-  if (b.extras) return { wide: "Wd", noBall: "Nb", bye: "B", legBye: "Lb" }[b.outcome as "wide" | "noBall" | "bye" | "legBye"]
-  return b.batRuns
-}
 
 function Score({ last, balls }: { last: Ball; balls: Ball[] }) {
   const { innings, runs, wickets, target, finished } = last
@@ -35,7 +26,7 @@ function Score({ last, balls }: { last: Ball; balls: Ball[] }) {
     <div className="over">
       <span>Over {last.over}</span>
       {balls.filter(b => b.cycle === last.cycle && b.innings === innings && b.over === last.over).map(b =>
-        <span className={"result " + b.outcome} key={b.seq} title={labels[b.outcome]}>{symbol(b)}</span>)}
+        <BallSymbol key={b.seq} ball={b}/>)}
     </div>
   </>
 }
@@ -129,7 +120,7 @@ function FanZone({ match, account }: { match: Match; account: Account }) {
 }
 
 export function MatchCentre({ account }: { account: Account }) {
-  const { match, last, status, retry } = useMatch()
+  const { match, last, status, retry, history, loadOlder, collapse } = useMatch()
   const disconnected = status === "Offline" || status === "Reconnecting"
   const balls = match?.balls ?? (last ? [last] : [])
   return <main className="centre">
@@ -151,19 +142,7 @@ export function MatchCentre({ account }: { account: Account }) {
       </div>
     </div>
     {match && <div className="wrap workspace">
-      <section className="feed">
-        {match.summary && <details>
-          <summary>Highlights · Game {match.summary.cycle}, innings {match.summary.innings}</summary>
-          <ol>{match.summary.highlights.map((line, i) => <li key={i}>{line}</li>)}</ol>
-        </details>}
-        <h2>Ball by ball</h2>
-        <p className="hint">Latest 24 deliveries · Simulated match</p>
-        <ol>{balls.slice().reverse().map(b => <li key={b.seq} className="delivery">
-          <small>#{b.seq}</small><span className={"result " + b.outcome}>{symbol(b)}</span>
-          <div><b>{b.bowler} to {b.batter}</b><p>{b.commentary ?? labels[b.outcome]}{b.commentary && <small className="ml-2">AI</small>}</p></div>
-          <strong>{b.runs}/{b.wickets}</strong>
-        </li>)}</ol>
-      </section>
+      <BallFeed match={match} history={history} loadOlder={loadOlder} collapse={collapse}/>
       <FanZone match={match} account={account} key={account.session?.user.id}/>
     </div>}
   </main>
