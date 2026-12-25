@@ -1,7 +1,7 @@
 import type { Server } from "node:http"
 import { setTimeout as delay } from "node:timers/promises"
 import { WebSocket, WebSocketServer } from "ws"
-import type { Update } from "@krikbuzz/shared"
+import type { Ball, Update } from "@krikbuzz/shared"
 import type { MatchStore } from "../modules/matches/store.js"
 import { cursor } from "../modules/matches/routes.js"
 
@@ -11,6 +11,27 @@ const maxBytes = 512 * 1024
 export function attachHub(server: Server, store: Feed, clientOrigin: string) {
   const hub = new WebSocketServer({ server, path: "/ws", maxPayload: 1024 })
   const clients = new Map<WebSocket, { seq: number; queue?: Update[]; alive: boolean }>()
+  // One writer publishes committed balls. Before its first publish, share the startup read.
+  let published: number | undefined
+  let starting: Promise<number> | undefined
+  const pages = new Map<string, Promise<Ball[]>>()
+
+  function head() {
+    if (published !== undefined) return published
+    starting ??= store.latest().then(row => row?.seq ?? 0).finally(() => { starting = undefined })
+    return starting
+  }
+
+  // A reconnect wave usually asks for the same page. Share it only while it is loading.
+  function replayPage(since: number, end: number) {
+    const key = `${since}:${end}`
+    let page = pages.get(key)
+    if (!page) {
+      page = store.history(since, end).finally(() => pages.delete(key))
+      pages.set(key, page)
+    }
+    return page
+  }
 
   function send(socket: WebSocket, event: Update, json: string) {
     const state = clients.get(socket)
@@ -27,10 +48,10 @@ export function attachHub(server: Server, store: Feed, clientOrigin: string) {
   async function join(socket: WebSocket, since: number) {
     const queue: Update[] = []
     clients.set(socket, { seq: since, queue, alive: true })
-    const end = (await store.latest())?.seq ?? 0
+    const end = await head()
     if (since > end) return socket.close(1008, "Cursor ahead of match")
     while (since < end && socket.readyState === WebSocket.OPEN) {
-      const page = await store.history(since, end)
+      const page = await replayPage(since, end)
       if (!page.length) throw new Error("Missing history")
       for (const event of page) {
         if (socket.readyState !== WebSocket.OPEN) return
@@ -73,6 +94,7 @@ export function attachHub(server: Server, store: Feed, clientOrigin: string) {
   return {
     hasViewers: () => clients.size > 0,
     publish(event: Update) {
+      if (event.type === "ball") published = event.seq
       const json = JSON.stringify(event)
       for (const [socket, state] of clients) {
         if (!state.queue) send(socket, event, json)
