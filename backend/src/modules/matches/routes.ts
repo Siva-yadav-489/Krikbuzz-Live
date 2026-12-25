@@ -3,7 +3,7 @@ import { once } from "node:events"
 import { askSchema, chatSchema, predictionSchema } from "@krikbuzz/shared"
 import { requireUser } from "../../middleware/auth.js"
 import type { AuthService } from "../auth/auth.service.js"
-import { answer } from "../ai/ask.js"
+import { createAsk } from "../ai/ask.js"
 import { chatLimit, moderate } from "../chat/moderation.js"
 import type { Live } from "./live.js"
 
@@ -17,6 +17,7 @@ export function matchRoutes(auth: AuthService, live: Live) {
   const router = Router()
   const allow = chatLimit()
   const { store, generate, publish } = live
+  const ask = createAsk(generate)
   const authenticated = requireUser(auth)
   router.get("/", async (_req, res) => {
     res.json({ matches: [await store.snapshot()] })
@@ -78,9 +79,7 @@ export function matchRoutes(auth: AuthService, live: Live) {
     if (!parsed.success) return res.status(400).json({ error: "Ask a question of up to 300 characters." })
     const last = await store.latest()
     const balls = last ? (await store.inningsRows(last)).map(store.ball) : []
-    const question = parsed.data.question
-    const result = await answer(question, balls, generate).catch(() => answer(question, balls))
-    res.json({ answer: result })
+    res.json({ answer: await ask(parsed.data.question, balls) })
   })
   return router
 }

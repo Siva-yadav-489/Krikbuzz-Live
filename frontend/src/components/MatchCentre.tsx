@@ -107,7 +107,7 @@ function Discussion({ ask, account, match }: { ask: boolean; account: Account; m
     }
   }
   return <>
-    {ask ? <p className="hint mb-3">Ask about this innings. Try “Who is the top scorer?”</p> :
+      {ask ? <p className="hint mb-3">Ask about this innings. Try “Who is the top scorer?” or “How many runs in the last over?”</p> :
       <div className="messages" role="log" aria-label="Recent fan messages">
         {!match.chat.length && <p className="hint">Start the conversation about this match.</p>}
         {match.chat.slice().reverse().map(m => <p key={m.id}><b>{m.name}</b> {m.text}</p>)}

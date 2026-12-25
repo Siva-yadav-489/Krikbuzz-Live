@@ -1,7 +1,7 @@
 import { expect, it, vi } from "vitest"
 import { nextRow, publicBall, type Row } from "../src/modules/matches/game.js"
 import { points } from "@krikbuzz/shared"
-import { answer } from "../src/modules/ai/ask.js"
+import { createAsk } from "../src/modules/ai/ask.js"
 import { gemini, highlights, writeLine } from "../src/modules/ai/gemini.js"
 import { liveMatch } from "../src/modules/matches/live.js"
 import type { MatchStore } from "../src/modules/matches/store.js"
@@ -65,11 +65,39 @@ it("answers only supported questions from recorded facts and excludes extras", a
   const wide = nextRow("demo", undefined, "wide")
   const balls = [publicBall(wide), publicBall(nextRow("demo", wide, "four"))]
   const generate = vi.fn(async () => ({ intent: "top", answer: "999" }))
-  expect(await answer("Who is the top scorer?", balls, generate)).toContain("Sai Sudharsan · 4")
-  expect(await answer("Who will win?", balls, generate)).toContain("can’t answer")
+  const answer = createAsk(generate)
+  expect(await answer("“Who is the top scorer?", balls)).toContain("Sai Sudharsan · 4")
+  const next = nextRow("demo", nextRow("demo", wide, "four"), "six")
+  expect(await answer("Who’s the top scorer?”", [...balls, publicBall(next)])).toContain("Sai Sudharsan · 10")
+  expect(await answer("Who will win?", balls)).toContain("can’t answer")
   expect(generate).toHaveBeenCalledTimes(1)
-  expect(await answer("Current score?", balls, generate)).toContain("can’t answer")
+  expect(await answer("Current score?", balls)).toContain("can’t answer")
   expect(await answer("How many wickets?", [])).toContain("can’t answer")
+})
+
+it("shares last-over classification but computes runs, extras and wickets from each snapshot", async () => {
+  const generate = vi.fn(async () => ({ intent: "lastOver" }))
+  const ask = createAsk(generate)
+  let row: Row | undefined
+  const balls = (["wide","four","wicket","noBall","dot","dot","dot","dot","six"] as const)
+    .map(outcome => publicBall(row = nextRow("demo", row, outcome)))
+  expect(await ask("Last over?", balls.slice(0, 7))).toContain("No over")
+  expect(generate).not.toHaveBeenCalled()
+  const replies = await Promise.all([
+    ask("whats the score in last over", balls.slice(0, 8)),
+    ask("  “What's   the score in last over?” ", balls),
+  ])
+  expect(replies).toEqual(Array(2).fill("Over 1 · 6 runs, 1 wicket. Score after the over was 6/1."))
+  expect(generate).toHaveBeenCalledTimes(1)
+  expect(await ask("How many runs in the last over?", balls)).toBe(replies[0])
+})
+
+it("falls back on model failure without caching the failure", async () => {
+  const generate = vi.fn().mockRejectedValueOnce(new Error("Unavailable")).mockResolvedValue({ intent: "score" })
+  const ask = createAsk(generate)
+  const balls = [publicBall(nextRow("demo", undefined, "wide"))]
+  for (let i = 0; i < 3; i++) expect(await ask("What's the score?", balls)).toContain("1/0")
+  expect(generate).toHaveBeenCalledTimes(2)
 })
 
 it("rejects invented commentary and requires three distinct highlights", async () => {
