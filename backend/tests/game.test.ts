@@ -173,7 +173,7 @@ it("broadcasts three equivalent deliveries while one generation is still pending
       last = nextRow("demo", last, "four")
       return { row: last, settled: false }
     },
-    ball: publicBall, saveLine,
+    ball: publicBall, saveLine, pendingSummary: async () => undefined,
   } as unknown as MatchStore
   const publish = vi.fn()
   const live = liveMatch(store, publish, generate)
@@ -190,6 +190,7 @@ it("backs off repeated commentary failures and pauses retries without viewers", 
   const row = nextRow("demo", undefined, "single")
   const store = {
     async advance() { return { row, settled: false } },
+    pendingSummary: async () => undefined,
     ball: publicBall,
   } as unknown as MatchStore
   const generate = vi.fn().mockRejectedValue(new Error("Quota exceeded"))
@@ -217,7 +218,7 @@ it("backs off repeated commentary failures and pauses retries without viewers", 
   }
 })
 
-it("defers only the newest idle innings summary until a viewer returns", async () => {
+it("prioritizes the newest queued summary when a viewer returns", async () => {
   let watching = false
   const row = nextRow("demo", undefined, "dot")
   const first = { ...row, legalBalls: 120, over: 20, seq: 120 }
@@ -226,6 +227,7 @@ it("defers only the newest idle innings summary until a viewer returns", async (
   const saveSummary = vi.fn()
   const store = {
     async advance() { return { row: rows.shift(), settled: false } },
+    pendingSummary: async () => second,
     ball: (ball: Row) => publicBall(ball, "Dot ball"),
     inningsRows: async (ball: Row) => [ball],
     saveSummary,
@@ -241,4 +243,31 @@ it("defers only the newest idle innings summary until a viewer returns", async (
   await expect.poll(() => saveSummary.mock.calls.length).toBe(1)
   expect(saveSummary.mock.calls[0][0]).toBe(second)
   expect(generate).toHaveBeenCalledTimes(1)
+})
+
+it("retries failed summary generation after a delay without blocking balls", async () => {
+  const last = nextRow("demo", undefined, "single")
+  const saveSummary = vi.fn()
+  const store = {
+    advance: async () => ({ row: last, settled: false }),
+    ball: (row: Row) => publicBall(row, "A single."),
+    pendingSummary: async () => last,
+    inningsRows: async () => [last], saveSummary,
+  } as unknown as MatchStore
+  const generate = vi.fn().mockRejectedValueOnce(new Error("Timeout")).mockResolvedValue({ indexes: [0,1,2] })
+  const live = liveMatch(store, vi.fn(), generate)
+  vi.useFakeTimers()
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
+  try {
+    for (const ms of [0, 5000, 55000]) {
+      await vi.advanceTimersByTimeAsync(ms)
+      expect(await live.tick()).toBeDefined()
+    }
+    await vi.advanceTimersByTimeAsync(0)
+    expect(generate).toHaveBeenCalledTimes(2)
+    expect(saveSummary).toHaveBeenCalledTimes(1)
+  } finally {
+    warn.mockRestore()
+    vi.useRealTimers()
+  }
 })

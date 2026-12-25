@@ -32,6 +32,13 @@ it("separates repeated over numbers across innings and games", () => {
   expect(groupOvers(balls)).toHaveLength(3)
 })
 
+it("keeps the latest highlights visible when an older summary is retried", () => {
+  const summary = { cycle: 3, innings: 2, highlights: ["a", "b", "c"] }
+  const match: Match = { id: "demo", balls: [], leaderboard: [], chat: [], summary, next: ball(1, 1).next }
+  expect(merge(match, { type: "summary", summary: { ...summary, innings: 1 } })).toBe(match)
+  expect(merge(match, { type: "summary", summary: { ...summary, cycle: 4 } }).summary?.cycle).toBe(4)
+})
+
 it("shows cricket delivery labels and hides sequence IDs in saved highlights and tooltips", () => {
   const last = ball(3015, 9, { legalBalls: 54, runs: 72, commentary: "A single." })
   const match: Match = {

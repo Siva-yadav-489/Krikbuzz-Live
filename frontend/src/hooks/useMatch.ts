@@ -36,7 +36,12 @@ export function merge(match: Match, event: Update, expanded = false): Match {
       if (match.chat.some(m => m.id === event.message.id)) return match
       return { ...match, chat: [...match.chat.slice(-39), event.message] }
     case "leaderboard": return { ...match, leaderboard: event.leaderboard }
-    case "summary": return { ...match, summary: event.summary }
+    case "summary": {
+      const { summary } = match
+      if (summary && (summary.cycle > event.summary.cycle ||
+        (summary.cycle === event.summary.cycle && summary.innings >= event.summary.innings))) return match
+      return { ...match, summary: event.summary }
+    }
   }
 }
 

@@ -1,12 +1,11 @@
 import type { Ball, Update } from "@krikbuzz/shared"
 import type { MatchStore } from "./store.js"
-import type { Row } from "./game.js"
 import { highlights, writeLine, type Generate } from "../ai/gemini.js"
 
 export type Publish = (update: Update) => void
 
 export function liveMatch(store: MatchStore, publish: Publish, generate?: Generate, hasViewers = () => true) {
-  let pendingSummary: Row | undefined
+  let nextSummaryCheck = 0
   const pending = new Set<string>()
   const retry = new Map<string, { at: number; delay: number }>()
   let timer: NodeJS.Timeout | undefined
@@ -18,7 +17,7 @@ export function liveMatch(store: MatchStore, publish: Publish, generate?: Genera
     if (pending.has(key) || (previous && previous.at > Date.now())) return
     pending.add(key)
     task().then(() => retry.delete(key)).catch(() => {
-      if (!key.startsWith("summary") && key !== "leaderboard") {
+      if (key !== "leaderboard") {
         const delay = Math.min(3_600_000, previous ? previous.delay * 2 : 60_000)
         retry.set(key, { at: Date.now() + delay, delay })
       }
@@ -33,8 +32,10 @@ export function liveMatch(store: MatchStore, publish: Publish, generate?: Genera
       const result = await store.advance(manual)
       if (!result) return
       const { row, settled } = result
+      const writeMs = Date.now() - row.time
       const ball = store.ball(row)
       publish(ball)
+      if (writeMs > 500) console.warn("Slow delivery write", { seq: row.seq, writeMs, settled })
       if (settled) background("leaderboard", async () => {
         publish({ type: "leaderboard", leaderboard: await store.leaderboard() })
       })
@@ -44,19 +45,24 @@ export function liveMatch(store: MatchStore, publish: Publish, generate?: Genera
         await store.saveLine(outcome, commentary)
         publish({ type: "commentary", outcome, commentary })
       })
-      // Only the latest completed innings is shown when viewers return.
-      if (generate && ball.finished) pendingSummary = row
-      if (generate && pendingSummary && hasViewers()) {
-        const completed = pendingSummary
-        pendingSummary = undefined
-        const { cycle, innings } = completed
-        background(`summary-${cycle}-${innings}`, async () => {
+      // Recover after a restart, prioritize new innings, and pace older work.
+      if (ball.finished) nextSummaryCheck = 0
+      if (generate && hasViewers() && Date.now() >= nextSummaryCheck) background("summary", async () => {
+        nextSummaryCheck = Infinity
+        try {
+          const completed = await store.pendingSummary()
+          if (!completed) return
+          const { cycle, innings } = completed
           const rows = await store.inningsRows(completed)
           const lines = await highlights(generate, rows.map(store.ball))
           await store.saveSummary(completed, lines)
           publish({ type: "summary", summary: { cycle, innings, highlights: lines } })
-        })
-      }
+          nextSummaryCheck = Math.min(nextSummaryCheck, Date.now() + 300_000)
+        } catch (error) {
+          nextSummaryCheck = 0
+          throw error
+        }
+      })
       return ball
     } finally {
       writing = false
@@ -64,7 +70,7 @@ export function liveMatch(store: MatchStore, publish: Publish, generate?: Genera
   }
 
   async function loop() {
-    // Include lock acquisition, the latest delivery read and the commit in one interval.
+    // Include the entire write and broadcast in one interval.
     const started = performance.now()
     let wait = 500
     try {
