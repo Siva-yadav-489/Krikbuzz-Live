@@ -11,18 +11,21 @@ const labels = {
 export function BallSymbol({ ball }: { ball: Ball }) {
   const extra = { wide: "Wd", noBall: "Nb", bye: "B", legBye: "Lb" }
   const value = ball.wicket ? "W" : ball.outcome in extra ? extra[ball.outcome as keyof typeof extra] : ball.batRuns
-  return <span className={"result " + ball.outcome} title={labels[ball.outcome]}>{value}</span>
+  return <span className={"result " + ball.outcome} title={labels[ball.outcome]} role="img" aria-label={labels[ball.outcome]}>{value}</span>
 }
 
 export function overRuns(balls: Ball[]) {
   return balls.reduce((sum, ball) => sum + ball.batRuns + ball.extras, 0)
 }
 
-type Props = Pick<ReturnType<typeof useMatch>, "history" | "loadOlder" | "collapse"> & { match: Match }
+type Props = Pick<ReturnType<typeof useMatch>, "history" | "loadOlder" | "collapse"> & {
+  match: Pick<Match, "balls">
+  offline?: boolean
+}
 
-export function BallFeed({ match, history, loadOlder, collapse }: Props) {
+export function BallFeed({ match, history, loadOlder, collapse, offline }: Props) {
   const button = useRef<HTMLButtonElement>(null)
-  const hasMore = match.balls[0]?.seq > 1
+  const hasMore = !offline && match.balls[0]?.seq > 1
   // The first tap opts into continuous scrolling. Keep the button usable from the keyboard.
   useEffect(() => {
     if (history !== "expanded" || !hasMore || !button.current || !("IntersectionObserver" in window)) return

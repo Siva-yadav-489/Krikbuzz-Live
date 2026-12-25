@@ -92,9 +92,8 @@ function Leaderboard({ match }: { match: Match }) {
 }
 
 export function MatchCentre({ account, chatKey }: { account: Account; chatKey: number }) {
-  const { match, last, status, retry, history, loadOlder, collapse } = useMatch()
+  const { match, last, balls, status, retry, history, loadOlder, collapse } = useMatch()
   const disconnected = status === "Offline" || status === "Reconnecting"
-  const balls = match?.balls ?? (last ? [last] : [])
   return <main className="centre">
     <header className="mast">
       <div className="wrap">
@@ -123,6 +122,7 @@ export function MatchCentre({ account, chatKey }: { account: Account; chatKey: n
         </section>
         {match?.summary && <InningsHighlights summary={match.summary}/>}
       </div>
+      {!match && balls.length > 0 && <BallFeed match={{ balls }} history={history} loadOlder={loadOlder} collapse={collapse} offline/>}
       {match && <>
         <aside>
           <Prediction account={account} next={match.next} current={match.balls.at(-1)}

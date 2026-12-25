@@ -3,11 +3,13 @@ import { sameOver, type Ball, type Match, type Update } from "@krikbuzz/shared"
 import { request } from "../api/client"
 
 const cacheKey = "krikbuzz.lastScore.ipl2026-final"
-function cached(): Ball | null {
+function cached(): Ball[] {
   try {
-    return JSON.parse(localStorage.getItem(cacheKey) ?? "null")
+    const parsed = JSON.parse(localStorage.getItem(cacheKey) ?? "[]")
+    const balls = Array.isArray(parsed) ? parsed : [parsed]
+    return balls.every(b => b?.type === "ball" && b.matchId === "demo" && Number.isInteger(b.seq)) ? balls : []
   } catch {
-    return null
+    return []
   }
 }
 
@@ -47,12 +49,19 @@ export function merge(match: Match, event: Update, expanded = false): Match {
 
 export function useMatch() {
   const [match, setMatch] = useState<Match>()
-  const [saved, setSaved] = useState(cached)
+  const [saved] = useState(cached)
   const [status, setStatus] = useState("Connecting")
   const [attempt, retry] = useState(0)
   const expanded = useRef(false)
   const pending = useRef(false)
   const [history, setHistory] = useState<"initial" | "loading" | "expanded" | "failed">("initial")
+
+  useEffect(() => {
+    if (!match?.balls.length) return
+    try {
+      localStorage.setItem(cacheKey, JSON.stringify(groupOvers(match.balls).slice(-2).flat()))
+    } catch { /* Private browsing can disable storage. */ }
+  }, [match?.balls])
 
   async function loadOlder() {
     const before = match?.balls[0]?.seq
@@ -94,13 +103,6 @@ export function useMatch() {
       timer = window.setTimeout(connect, Math.min(10000, 750 * 2 ** failures++) + Math.random() * 350)
     }
 
-    function remember(ball: Ball) {
-      setSaved(ball)
-      try {
-        localStorage.setItem(cacheKey, JSON.stringify(ball))
-      } catch { /* Private browsing can disable storage. */ }
-    }
-
     async function connect() {
       try {
         const response = await request("/api/matches", { signal }) as { matches: Match[] }
@@ -110,7 +112,6 @@ export function useMatch() {
         const last = snapshot.balls.at(-1)
         if (seq === undefined || seq > (last?.seq ?? 0)) {
           seq = last?.seq ?? 0
-          if (last) remember(last)
           setMatch(snapshot)
         } else {
           setMatch(old => old && ({ ...snapshot, balls: old.balls.map(ball =>
@@ -135,7 +136,6 @@ export function useMatch() {
             if (event.seq <= seq!) return
             if (event.seq !== seq! + 1) return ws.close()
             seq = event.seq
-            remember(event)
             failures = 0
             reset()
             setStatus(seq < (last?.seq ?? 0) ? "Syncing" : "Live")
@@ -156,5 +156,6 @@ export function useMatch() {
       socket?.close()
     }
   }, [attempt])
-  return { match, last: match?.balls.at(-1) ?? saved, status, history, loadOlder, collapse, retry: () => retry(n => n + 1) }
+  const balls = match?.balls ?? saved
+  return { match, balls, last: balls.at(-1), status, history, loadOlder, collapse, retry: () => retry(n => n + 1) }
 }
