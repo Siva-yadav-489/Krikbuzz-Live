@@ -95,6 +95,7 @@ function Prediction({ next, account, current }: { next: WindowKey; account: Acco
 }
 
 function Discussion({ ask, account, match }: { ask: boolean; account: Account; match: Match }) {
+  const readOnly = !ask && match.aiConfigured === false
   const [text, setText] = useState("")
   const [answer, setAnswer] = useState("")
   const { busy, send, error } = useSend(account)
@@ -109,10 +110,13 @@ function Discussion({ ask, account, match }: { ask: boolean; account: Account; m
   return <>
       {ask ? <p className="hint mb-3">Ask about this innings. Try “Who is the top scorer?” or “How many runs in the last over?”</p> :
       <div className="messages" role="log" aria-label="Recent fan messages">
-        {!match.chat.length && <p className="hint">Start the conversation about this match.</p>}
+        {!match.chat.length && !readOnly && <p className="hint">Start the conversation about this match.</p>}
         {match.chat.slice().reverse().map(m => <p key={m.id}><b>{m.name}</b> {m.text}</p>)}
       </div>}
-    <form onSubmit={submit}>
+    {readOnly ? <p className="chat-unavailable" role="status">
+      <LockKeyhole size={17} aria-hidden="true"/>
+      Fan chat is read-only while AI moderation is unavailable.
+    </p> : <form onSubmit={submit}>
       <label htmlFor="question">{ask ? "Your question" : "Your message"}</label>
       <div className="field">
         <input id="question" value={text} disabled={busy} maxLength={300} required onChange={e => setText(e.target.value)}/>
@@ -120,8 +124,10 @@ function Discussion({ ask, account, match }: { ask: boolean; account: Account; m
       </div>
       {ask && <Voice onText={setText}/>}
       <p role="status" className="my-3">{busy ? "Sending…" : error || answer}</p>
-      <p className="hint">Gemini may process your text. Keep personal details private.</p>
-    </form>
+      {match.aiConfigured && <p className="hint">{ask
+        ? "Gemini helps interpret supported questions."
+        : "Gemini checks messages for abuse before they appear."} Keep personal details private.</p>}
+    </form>}
   </>
 }
 
@@ -143,7 +149,7 @@ function FanZone({ match, account }: { match: Match; account: Account }) {
           <span>{i + 1}</span> <b>{r.name}</b> <strong>{r.points} pts</strong>
         </li>)}</ol>
       </section> :
-      <Discussion key={tab} ask={tab === "Ask the match"} match={match} account={account}/>}
+      <Discussion key={tab + account.session?.user.id} ask={tab === "Ask the match"} match={match} account={account}/>}
   </aside>
 }
 

@@ -85,6 +85,7 @@ export type Update = Ball | { type: "chat"; message: Chat } |
 
 export type Match = {
   id: string
+  aiConfigured?: boolean
   balls: Ball[]
   chat: Chat[]
   leaderboard: Rank[]

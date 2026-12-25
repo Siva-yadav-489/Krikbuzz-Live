@@ -20,7 +20,7 @@ export function matchRoutes(auth: AuthService, live: Live) {
   const ask = createAsk(generate)
   const authenticated = requireUser(auth)
   router.get("/", async (_req, res) => {
-    res.json({ matches: [await store.snapshot()] })
+    res.json({ matches: [{ ...await store.snapshot(), aiConfigured: Boolean(generate) }] })
   })
   router.use("/:id", (req, res, next) => {
     if (req.params.id !== store.id) return res.status(404).json({ error: "Unknown match." })

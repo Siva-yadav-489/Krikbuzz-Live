@@ -41,13 +41,20 @@ it.skipIf(!url)("checks the migrated match API, concurrency, restart and socket 
     const api = request(server)
     const path = "/api/matches/" + store.id
     await api.get("/api/ready").expect(200)
-    await api.get("/api/matches").expect(200)
+    const configured = await api.get("/api/matches").expect(200)
+    expect(configured.body.matches[0].aiConfigured).toBe(true)
+    const withoutModel = request(createApp({ clientOrigin, auth, live: liveMatch(store, hub.publish) }))
+    const unavailable = await withoutModel.get("/api/matches").expect(200)
+    expect(unavailable.body.matches[0].aiConfigured).toBe(false)
     await api.get(path + "/balls?since=-1").expect(400)
     await api.get("/api/matches/unknown/balls").expect(404)
     const { body } = await api.post("/api/auth/signup").send({
       email: randomUUID() + "@example.org", name: "Test", password: randomUUID(),
     }).expect(201)
     const post = (route: string) => api.post(path + route).set("Authorization", "Bearer " + body.token)
+    await withoutModel.post(path + "/chat").set("Authorization", "Bearer " + body.token)
+      .send({ text: "Good game" }).expect(503)
+    expect((await store.snapshot()).chat).toHaveLength(0)
     await post("/simulate").expect(403)
     const predict = () => post("/predictions").send({ innings: 1, over: 1, bucket: "6-10" })
     const results = await Promise.all([predict(), predict()])
