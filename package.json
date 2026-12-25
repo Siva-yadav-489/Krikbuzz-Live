@@ -9,7 +9,7 @@
     "build": "pnpm -r run build",
     "lint": "eslint frontend backend shared",
     "typecheck": "pnpm run build:shared && pnpm -r run typecheck",
-    "test": "pnpm run build:shared && pnpm --filter backend test",
+    "test": "pnpm run build:shared && pnpm -r run test",
     "start": "pnpm --filter backend start"
   },
   "devDependencies": {
