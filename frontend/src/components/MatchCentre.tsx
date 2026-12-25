@@ -1,10 +1,11 @@
 import { useState, type FormEvent } from "react"
-import { ArrowRight, LogOut, RefreshCw, Send, Trophy } from "lucide-react"
+import { ArrowRight, Check, LockKeyhole, LogOut, RefreshCw, Send, Trophy } from "lucide-react"
 import { abbreviations, buckets, oversPerInnings, teams, type Ball, type Match, type Session, type WindowKey } from "@krikbuzz/shared"
 import { ApiError, request } from "../api/client"
 import { useMatch } from "../hooks/useMatch"
 import { Voice } from "./Voice"
 import { BallFeed, BallSymbol } from "./BallFeed"
+import { pickKey, PredictionResult } from "./PredictionResult"
 
 type Account = { session?: Session; login: () => void; logout: () => void }
 
@@ -54,17 +55,42 @@ function useSend({ session, login, logout }: Account) {
   return { send, busy, error }
 }
 
-function Prediction({ next, account }: { next: WindowKey; account: Account }) {
-  const [pick, setPick] = useState("")
+function Prediction({ next, account, current }: { next: WindowKey; account: Account; current?: Ball }) {
+  const id = account.session && pickKey(account.session.user.id, next)
+  const [pick, setPick] = useState(() => id ? sessionStorage.getItem(id) ?? "" : "")
   const { send, busy, error } = useSend(account)
-  return <section className="predict">
-    <p className="eyebrow">Innings {next.innings} · Over {next.over} · Game {next.cycle}</p>
-    <h2>How many runs next over?</h2>
-    <div className="choices">
-      {buckets.map(bucket => <button key={bucket} disabled={busy || !!pick} aria-pressed={pick === bucket}
-        onClick={async () => { if (await send("predictions", { ...next, bucket })) setPick(bucket) }}>{bucket}</button>)}
+  const inPlay = current && !current.finished && current.legalBalls < current.over * 6 && account.session
+    ? sessionStorage.getItem(pickKey(account.session.user.id, current)) : null
+
+  async function choose(bucket: string) {
+    if (!id) return account.login()
+    if (pick || busy) return
+    setPick(bucket)
+    const accepted = await send("predictions", { ...next, bucket })
+    if (accepted) sessionStorage.setItem(id, bucket)
+    else setPick("")
+  }
+
+  return <section className="predict" aria-labelledby="prediction-title">
+    <div className="prediction-target" id="prediction-target">
+      <strong>Over {next.over}</strong>
+      <span>{abbreviations[next.innings - 1]} · Innings {next.innings}</span>
+      <small>Game {next.cycle}</small>
     </div>
-    <p className="hint" role="status">{error || (pick ? `Prediction saved · ${pick} runs` : "10 points for exact, 3 for an adjacent range.")}</p>
+    <h2 id="prediction-title">How many runs next over?</h2>
+    <div className="choices" role="group" aria-labelledby="prediction-title prediction-target" aria-busy={busy}>
+      {buckets.map(bucket => <button type="button" key={bucket} disabled={busy || !!pick}
+        aria-pressed={pick === bucket} onClick={() => choose(bucket)}>
+        {pick === bucket && !busy && <Check size={17} strokeWidth={3} aria-hidden="true"/>}
+        {bucket}
+      </button>)}
+    </div>
+    <p className="prediction-status" role="status">
+      {busy ? `Saving ${pick} runs…` : error || (pick
+        ? <><LockKeyhole size={15} aria-hidden="true"/> Locked in · {pick} runs for over {next.over}</>
+        : "10 points for exact, 3 for an adjacent range.")}
+    </p>
+    {inPlay && current && <p className="prediction-in-play">In play · Over {current.over} · Your pick <b>{inPlay} runs</b></p>}
   </section>
 }
 
@@ -102,7 +128,9 @@ function Discussion({ ask, account, match }: { ask: boolean; account: Account; m
 function FanZone({ match, account }: { match: Match; account: Account }) {
   const [tab, choose] = useState("Standings")
   return <aside>
-    <Prediction account={account} next={match.next} key={JSON.stringify(match.next)}/>
+    {account.session && <PredictionResult userId={account.session.user.id} balls={match.balls}/>}
+    <Prediction account={account} next={match.next} current={match.balls.at(-1)}
+      key={pickKey(account.session?.user.id ?? "guest", match.next)}/>
     <div className="switcher">
       {["Standings", "Fan chat", "Ask the match"].map(name =>
         <button key={name} aria-pressed={tab === name} onClick={() => choose(name)}>{name}</button>)}
@@ -143,7 +171,7 @@ export function MatchCentre({ account }: { account: Account }) {
     </div>
     {match && <div className="wrap workspace">
       <BallFeed match={match} history={history} loadOlder={loadOlder} collapse={collapse}/>
-      <FanZone match={match} account={account} key={account.session?.user.id}/>
+      <FanZone match={match} account={account}/>
     </div>}
   </main>
 }
