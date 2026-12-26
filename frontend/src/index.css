@@ -51,11 +51,6 @@ svg { flex-shrink: 0; }
   font-size: 13px;
 }
 .panel .hint { padding: var(--pad); }
-.workspace.guest { max-width: 696px; grid-template-columns: minmax(0, 1fr); }
-.guest-prompt { display: flex; align-items: center; gap: var(--gap); padding: var(--pad); }
-.guest-prompt h2 { display: flex; align-items: center; gap: 8px; }
-.guest-prompt .hint { padding: 4px 0 0; }
-.guest-prompt .action { flex: none; margin-left: auto; padding-inline: 18px; }
 .api-status { text-align: center; padding: 16px 0 88px; }
 .wrap { width: min(1056px, 100% - 48px); margin-inline: auto; }
 .mast { background: white; border-bottom: 1px solid var(--rule); }
@@ -151,7 +146,11 @@ aside { grid-column: 2; grid-row: 1 / 3; }
 .feed { overflow: hidden; }
 .feed-heading, .panel-toggle, .ask-panel header { min-height: 50px; padding-inline: var(--pad); }
 .feed-heading { justify-content: space-between; }
-summary { list-style: none; padding: 12px var(--pad); font-size: 14px; font-weight: 600; }
+summary, .locked-highlights { list-style: none; padding: 12px var(--pad); font-size: 14px; font-weight: 600; }
+.locked-highlights .lucide-lock-keyhole { margin-left: auto; color: var(--muted); }
+.commentary-login { color: #285cae; font-size: 12px; font-weight: 550; gap: 5px; min-height: 36px; }
+.commentary-login:hover, .delivery-outcome:hover { text-decoration: underline; }
+.locked-highlights:hover, .panel-toggle[aria-haspopup]:hover, .guest-chat:hover { background: var(--soft); }
 summary::-webkit-details-marker { display: none; }
 summary span, .feed-over h3 small { color: var(--muted); font-weight: 400; font-size: 12px; }
 summary svg:last-child, .panel-toggle svg:last-child { margin-left: auto; color: var(--muted); transition: transform .16s; }
@@ -171,8 +170,10 @@ details[open] summary svg:last-child, .panel-toggle[aria-expanded=true] svg:last
 }
 .delivery + .delivery, .rank + .rank { border-top: 1px solid var(--rule); }
 .delivery b { font-weight: 550; }
-.delivery small, .delivery p, .delivery b span { color: var(--muted); font-weight: 400; font-size: 13px; }
-.delivery p { gap: 5px; margin-top: 2px; }
+.delivery small, .delivery p, .delivery-outcome, .delivery b span { color: var(--muted); font-weight: 400; font-size: 13px; }
+.delivery p, .delivery-outcome { gap: 5px; margin-top: 2px; }
+.delivery:has(.delivery-outcome) { position: relative; }
+.delivery-outcome::after { content: ""; position: absolute; inset: 0; }
 .lucide-sparkles { color: var(--gemini); fill: currentColor; }
 .delivery strong { font-size: 13px; }
 .older-over { margin: var(--gap) auto; }
@@ -247,7 +248,7 @@ details[open] summary svg:last-child, .panel-toggle[aria-expanded=true] svg:last
 .prediction-result button { margin-left: auto; padding: 6px; color: var(--muted); border-radius: 50%; }
 .prediction-result button:hover { background: var(--soft); }
 
-.panel-toggle { width: 100%; font: inherit; letter-spacing: inherit; }
+.panel-toggle { width: 100%; font: inherit; letter-spacing: inherit; border-radius: var(--radius); }
 .rank { padding: 12px 0; gap: 12px; font-size: 13px; overflow-wrap: anywhere; }
 .rank:first-child { padding-top: 0; }
 .rank span { color: var(--muted); }
@@ -259,6 +260,8 @@ details[open] summary svg:last-child, .panel-toggle[aria-expanded=true] svg:last
 .messages { height: 248px; padding: 8px var(--pad); }
 .empty-chat { height: 100%; display: grid; place-content: center; justify-items: center; text-align: center; gap: 4px; color: var(--muted); font-size: 13px; }
 .empty-chat b { color: var(--foreground); font-size: 14px; margin-top: 6px; }
+button.empty-chat { width: 100%; }
+.guest-chat { width: 100%; height: 40px; justify-content: space-between; color: var(--muted); padding-right: 12px; }
 .message { display: flex; align-items: flex-start; gap: 10px; padding-block: 7px; font-size: 13px; }
 .message p { min-width: 0; }
 .avatar { width: 28px; height: 28px; font-size: 12px; }
@@ -335,8 +338,7 @@ dialog h1 { font-size: 22px; letter-spacing: -.03em; }
   .prompt input, .field input { font-size: 16px; }
 }
 @media (max-width: 540px) {
-  .guest-prompt { flex-direction: column; align-items: stretch; }
-  .guest-prompt .action { margin-left: 0; }
+  .feed-heading { flex-wrap: wrap; }
   .team { gap: 8px; font-size: 14px; }
   .crest { height: 30px; width: 30px; font-size: 10px; }
   .total { font-size: 22px; }

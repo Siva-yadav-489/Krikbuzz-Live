@@ -13,7 +13,7 @@ export function FanChat({ match, account }: { match: Match; account: Account }) 
   const log = useRef<HTMLDivElement>(null)
   const follow = useRef(true)
   const { busy, send, error } = useSend(account)
-  const readOnly = match.aiConfigured === false
+  const readOnly = !!account.session && match.aiConfigured === false
 
   function latest() {
     follow.current = true
@@ -47,19 +47,27 @@ export function FanChat({ match, account }: { match: Match; account: Account }) 
             follow.current = box.scrollHeight - box.scrollTop - box.clientHeight < 24
             setScrolledUp(!follow.current)
           }}>
-          {!match.chat.length && <div className="empty-chat">
+          {!account.session ? <button className="empty-chat" onClick={account.login} aria-haspopup="dialog">
+            <MessageCircle size={24} strokeWidth={1.5}/>
+            <b>Join the conversation</b>
+            <span>Sign in to read and send messages.</span>
+          </button> : !match.chat.length && <div className="empty-chat">
             <MessageCircle size={24} strokeWidth={1.5}/>
             <b>No messages yet</b>
             {!readOnly && <span>Start the conversation about this match.</span>}
           </div>}
-          {match.chat.map(m => <div className="message" key={m.id}>
+          {account.session && match.chat.map(m => <div className="message" key={m.id}>
             <span className="avatar" aria-hidden="true">{Array.from(m.name)[0]?.toUpperCase()}</span>
             <p><b>{m.name}</b> <time>{clock.format(m.time)}</time><br/>{m.text}</p>
           </div>)}
         </div>
         {scrolledUp && <button className="jump" onClick={latest}><ArrowDown size={14}/>Latest</button>}
       </div>
-      {readOnly ? <p className="chat-unavailable"><LockKeyhole size={15}/>Chat is read-only while moderation is unavailable.</p>
+      {!account.session ? <div className="composer">
+        <button className="prompt guest-chat" aria-haspopup="dialog" onClick={account.login}>
+          Say something… <SendHorizontal size={17} aria-hidden="true"/>
+        </button>
+      </div> : readOnly ? <p className="chat-unavailable"><LockKeyhole size={15}/>Chat is read-only while moderation is unavailable.</p>
         : <form className="composer" onSubmit={post}>
           <div className="prompt">
             <input value={text} aria-label="Your message" placeholder="Say something…" readOnly={busy}
@@ -116,8 +124,8 @@ export function AskMatch({ account, configured }: { account: Account; configured
   }
 
   return <div className="assistant">
-    <button className="ask-trigger" ref={trigger} aria-expanded={open} aria-controls={open ? "ask-panel" : undefined}
-      onClick={() => open ? close() : setOpen(true)}>
+    <button className="ask-trigger" ref={trigger} aria-haspopup="dialog" aria-expanded={open} aria-controls={open ? "ask-panel" : undefined}
+      onClick={() => !account.session ? account.login() : open ? close() : setOpen(true)}>
       <Sparkles size={17} aria-hidden="true"/> Ask AI the match
     </button>
     {open && <section className="ask-panel panel" id="ask-panel" role="dialog" aria-labelledby="ask-title">

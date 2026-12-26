@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { Check, ChevronDown, CircleUserRound, LockKeyhole, LogOut, RefreshCw, Sparkles, Target, Trophy } from "lucide-react"
+import { Check, ChevronDown, CircleUserRound, LockKeyhole, LogOut, RefreshCw, Target, Trophy } from "lucide-react"
 import { abbreviations, buckets, oversPerInnings, teams, type Ball, type Match, type WindowKey } from "@krikbuzz/shared"
 import { useMatch } from "../hooks/useMatch"
 import { type Account, useSend } from "../hooks/useSend"
@@ -76,23 +76,26 @@ function Prediction({ next, account, current }: { next: WindowKey; account: Acco
   </section>
 }
 
-function Leaderboard({ match }: { match: Match }) {
+function Leaderboard({ match, login }: { match: Match; login?: () => void }) {
   const [open, setOpen] = useState(() => window.matchMedia("(min-width: 801px)").matches)
   return <section className="panel leaderboard">
-    <h2><button className="panel-toggle" aria-expanded={open} aria-controls="ranks" onClick={() => setOpen(!open)}>
-      <Trophy size={18} fill="currentColor"/>Leaderboard<ChevronDown size={16}/>
+    <h2><button className="panel-toggle" aria-expanded={login ? undefined : open} aria-controls={login ? undefined : "ranks"}
+      aria-haspopup={login ? "dialog" : undefined} onClick={login ?? (() => setOpen(!open))}>
+      <Trophy size={18} fill="currentColor"/>Leaderboard
+      {login ? <LockKeyhole size={15} aria-hidden="true"/> : <ChevronDown size={16}/>}
     </button></h2>
-    <div hidden={!open} id="ranks">
+    {!login && <div hidden={!open} id="ranks">
       {!match.leaderboard.length && <p className="hint">Points appear at the end of each over.</p>}
       <ol>{match.leaderboard.map((r, i) => <li className="rank" key={r.id}>
         <span>{i + 1}</span> <b>{r.name}</b> <strong>{r.points} pts</strong>
       </li>)}</ol>
-    </div>
+    </div>}
   </section>
 }
 
 export function MatchCentre({ account }: { account: Account }) {
   const { session } = account
+  const login = session ? undefined : account.login
   const { match, last, balls, status, retry, history, loadOlder, collapse } = useMatch(session?.token, account.logout)
   const disconnected = status === "Offline" || status === "Reconnecting"
   return <main className="centre">
@@ -107,7 +110,7 @@ export function MatchCentre({ account }: { account: Account }) {
         </div> : <button onClick={account.login}><CircleUserRound size={16}/> Sign in</button>}
       </div>
     </header>
-    <div className={session ? "wrap workspace" : "wrap workspace guest"}>
+    <div className="wrap workspace">
       <div className="score-stack">
         <section className="panel score">
           <div className="match-meta">
@@ -121,25 +124,18 @@ export function MatchCentre({ account }: { account: Account }) {
             <button onClick={retry}><RefreshCw size={14}/> Retry</button>
           </div>}
         </section>
-        {session && match?.summary && <InningsHighlights summary={match.summary}/>}
-        {!session && <section className="panel guest-prompt">
-          <div>
-            <h2><Sparkles size={17} aria-hidden="true"/>Sign in for AI commentary</h2>
-            <p className="hint">Get innings highlights, ask AI about the match, predict runs and join fan chat.</p>
-          </div>
-          <button className="action" onClick={account.login}>Sign in</button>
-        </section>}
+        {match && <InningsHighlights summary={match.summary} login={login}/>}
       </div>
-      {session && !match && balls.length > 0 && <BallFeed match={{ balls }} history={history} loadOlder={loadOlder} collapse={collapse} offline/>}
-      {session && match && <>
+      {!match && balls.length > 0 && <BallFeed match={{ balls }} history={history} loadOlder={loadOlder} collapse={collapse} offline/>}
+      {match && <>
         <aside>
           <Prediction account={account} next={match.next} current={match.balls.at(-1)}
-            key={pickKey(session.user.id, match.next)}/>
+            key={pickKey(session?.user.id ?? "guest", match.next)}/>
           <FanChat match={match} account={account}/>
-          <Leaderboard match={match}/>
+          <Leaderboard match={match} login={login}/>
         </aside>
-        <BallFeed match={match} history={history} loadOlder={loadOlder} collapse={collapse}/>
-        <PredictionResult userId={session.user.id} balls={match.balls}/>
+        <BallFeed match={match} history={history} loadOlder={loadOlder} collapse={collapse} login={login}/>
+        {session && <PredictionResult userId={session.user.id} balls={match.balls}/>}
         <AskMatch account={account} configured={match.aiConfigured}/>
       </>}
     </div>
