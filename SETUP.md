@@ -74,7 +74,7 @@ GEMINI_API_KEY=replace_with_your_private_key
 GEMINI_MODEL=gemini-3.5-flash-lite
 ```
 
-Identical chat text can reuse a moderation result for 60 seconds. Each distinct message that passes local checks needs a model request. Direct Ask questions use stored statistics. Try “What happened in the last over?” after six legal balls to test Gemini classification. Repeated paraphrases share confirmed classifications and recompute the statistics. The first encounter with an uncached outcome can request commentary even without viewers. Retries and summaries wait for a match WebSocket connection. A health check alone does not trigger them.
+Identical chat text can reuse a moderation result for 60 seconds. Each distinct message that passes local checks needs a model request. Direct Ask questions use stored statistics. Try “What happened in the last over?” after six legal balls to test Gemini classification. Repeated paraphrases share confirmed classifications and recompute the statistics. Commentary, retries and summaries need a verified signed-in match socket. Guest-only innings create no summary work. Health checks and guest sockets use zero model calls.
 
 ### Verify Ask, commentary and highlights
 
@@ -85,7 +85,7 @@ Identical chat text can reuse a moderation result for 60 seconds. Each distinct 
 
 ### Verify Fan Chat
 
-After the metadata check, stop the previous dev process and run `pnpm dev`. Open [the app](http://localhost:5173) in two windows. Sign in to send from one. Select **Fan chat** in both. In the sender's browser open **DevTools → Network**, filter by `chat` and inspect the status of each POST. Use test text only. Approved messages are stored and visible to other fans.
+After the metadata check, stop the previous dev process and run `pnpm dev`. Open [the app](http://localhost:5173) in two windows. Sign in to both windows. Select **Fan chat** in both. In the sender's browser open **DevTools → Network**, filter by `chat` and inspect the status of each POST. Use test text only. Approved messages are stored and visible to other fans.
 
 | Send | Expected result |
 | --- | --- |
@@ -133,9 +133,9 @@ Open both domains in incognito. The Render origin should serve the app, `/api/he
 ## 5. Exercise the match locally
 
 1. Use one server per database. Start with `pnpm dev` after migrations. With database and signing credentials the simulator starts writing immediately, even without a browser open. Health works with no credentials. The feed and signup then stay unavailable.
-2. Open two tabs. Check the delivery sequence in the WebSocket frames and compare `GET /api/matches/demo/balls?since=1`. Disconnect one tab briefly and watch it recover. The feed shows two overs. Click the down arrow and verify a third appears. Scroll to the bottom for one additional over, then use **Latest overs** to collapse. The API streams the complete requested interval.
-3. Sign in, choose a range, wait for the predicted over to finish and compare the seven-second result with the change in leaderboard points. Try sending the same pick twice through the API. Expect 409. A fan attempting manual simulation should receive 403.
-4. With Gemini configured, send safe chat, verify it appears in the second tab, then test the five-per-ten-second window. If either Gemini setting is missing, the app shows read-only chat. The API returns 503 for messages it cannot check. Restart the backend after editing its environment and refresh the page. The configuration flag indicates whether a model client was created. It cannot confirm quota, valid credentials or provider uptime. Ask “Who is the top scorer?” and compare with bat runs only. Try voice on a browser with speech recognition and review the transcript before sending. Browser speech recognition may process audio through the browser provider.
+2. Open a guest window and a separate signed-in window. Check that the guest sees the score and the sign-in prompt. Compare incoming ball sequences with `GET /api/matches/demo/balls?since=1`. Disconnect one tab briefly and watch it recover. Only the signed-in window should show chat, standings, predictions, highlights and Ask AI. Its feed shows two overs. Click the down arrow and verify a third appears. Scroll to the bottom for one additional over, then use **Latest overs** to collapse. The API streams the complete requested interval.
+3. In the signed-in window, choose a range, wait for the predicted over to finish and compare the seven-second result with the change in leaderboard points. Try sending the same pick twice through the API. Expect 409. A fan attempting manual simulation should receive 403.
+4. Sign in to the second window too. With Gemini configured, send safe chat, verify it appears in the second tab, then test the five-per-ten-second window. If either Gemini setting is missing, the app shows read-only chat. The API returns 503 for messages it cannot check. Restart the backend after editing its environment and refresh the page. The configuration flag indicates whether a model client was created. It cannot confirm quota, valid credentials or provider uptime. Ask “Who is the top scorer?” and compare with bat runs only. Try voice on a browser with speech recognition and review the transcript before sending. Browser speech recognition may process audio through the browser provider.
 5. Run `pnpm build` and `pnpm start` for offline verification at localhost:3000. Wait for a score and the service worker, switch the browser offline and reload. Check the last update timestamp, then go online and verify the sequence catches up. Only the shell and most recent public score are cached for offline use.
 
 ### Optional integration test with real PostgreSQL
@@ -167,4 +167,4 @@ The arguments are total viewers and seconds. The script connects to loopback on 
 
 All sequences are checked against HTTP history. Latency includes persistence and reception on the same machine. The script fails for missing, duplicate or reordered deliveries, unexpected disconnects, live latency above one second or gaps above three seconds. See [measured results](BUILD_PLAN.md#capacity-evidence).
 
-The probe sends no predictions, simulated balls or chat. The running server still stores normal deliveries and can call Gemini while viewers are connected. Never point the write-based Vitest suite at Supabase.
+The probe sends no predictions, simulated balls or chat. The server stores normal deliveries. These guest connections alone cannot start Gemini requests. Never point the write-based Vitest suite at Supabase.

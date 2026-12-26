@@ -31,13 +31,15 @@ On a fresh checkout, copy [backend/.env.example](backend/.env.example) to `backe
 
 The demo uses the [starting XIs from the 31 May 2026 IPL final](https://www.tribuneindia.com/news/sports/ipl-2026-royal-challengers-bengaluru-wins-toss-opts-to-field-vs-gujarat-titans-in-final/amp). Gujarat Titans bat first against Royal Challengers Bengaluru. The simulation generates its own deliveries and scores.
 
-Open the scorecard without signing in. Expand **Innings highlights** just below it to see the latest available summary. The current and previous overs are visible by default. Select **Load previous over** to enable infinite scroll and **Latest overs** to return to the live view. When you pick a range, all three options lock for that over. A checkmark confirms the saved range. When the predicted over begins, the card keeps your pick visible and opens the next prediction. After a predicted over ends, a seven-second notice shows the pick, actual runs and points.
+Guests see the live scorecard and a sign-in prompt. The score and reconnect replay work without an account. Choose **Sign in → Create account** to unlock the full feed, AI commentary, highlights, Ask AI, chat, predictions and standings.
 
-Choose **Sign in → Create account** to try predictions, chat and Ask. Expand **Fan chat** or **Leaderboard** on smaller screens. Scroll up in chat to read earlier messages and select **Latest** to resume following. Open **Ask AI the match** at the bottom right on desktop or bottom centre on mobile for typed or voice questions. Escape closes it. A blue sparkle before a commentary line identifies AI text.
+Once signed in, expand **Innings highlights** just below it to see the latest available summary. The current and previous overs are visible by default. Select **Load previous over** to enable infinite scroll and **Latest overs** to return to the live view. When you pick a range, all three options lock for that over. A checkmark confirms the saved range. When the predicted over begins, the card keeps your pick visible and opens the next prediction. After a predicted over ends, a seven-second notice shows the pick, actual runs and points.
+
+Expand **Fan chat** or **Leaderboard** on smaller screens. Scroll up in chat to read earlier messages and select **Latest** to resume following. Open **Ask AI the match** at the bottom right on desktop or bottom centre on mobile for typed or voice questions. Escape closes it. A blue sparkle before a commentary line identifies AI text.
 
 **Test login** — Create a fan account with a unique test address such as `fan-<unique-suffix>@example.org` and a password of 8–128 characters. Sign out and sign back in with those details. No shared production credentials are published. An ordinary fan receives HTTP 403 on the admin simulation endpoint. Admin roles require a trusted database operator.
 
-Gemini requires two [private backend settings](SETUP.md#3-connect-gemini). Without them, new outcomes show plain labels, fan chat is read-only, supported questions use stored facts and new highlights wait for the model.
+Guest visits and public score sockets start zero Gemini calls. Background generation needs a connected, signed-in viewer. Calls already in progress may finish after sign-out. Gemini requires two [private backend settings](SETUP.md#3-connect-gemini). Without them, new outcomes show plain labels, fan chat is read-only, supported questions use stored facts and new highlights wait for the model.
 
 ## Contest and progress
 
@@ -54,12 +56,13 @@ Submit by 27 Dec 2026, 11:59 PM IST. Review operations at results on 11 Jan 2027
 | M5 | Live Gemini moderation passed a local smoke test. Two WebSocket clients received only the approved message. Public verification pending |
 | M6 | Try “Who is the top scorer?”, “How many runs in the last over?”, “Current partnership?” or “Bowling figures for Bhuvneshwar Kumar?” Player questions use the current innings. See [Gemini budget](BUILD_PLAN.md#gemini) |
 | M7 | Responsive interface, keyboard controls, status messages and recovery. Manual screen-reader review pending |
-| G2 | Gemini selects three verified highlights. Newly completed innings wait in PostgreSQL during idle periods and retry after failures |
+| G2 | Gemini selects three verified highlights. Innings ending with a signed-in viewer can queue highlights. Guest-only innings skip generation |
 | PWA and voice | Offline reload restored both recent over groups locally. The participant confirmed live voice input on their device. Keyboard entry remains available if speech recognition is denied or unavailable |
 | G1 and wicket notifications | Out of scope |
 
 ## AI usage log
 
+- Codex separated guest scores from signed-in match features and checked the quota gates with synthetic model responses. See the [guest and member verification](ENGINEERING.md#26-dec-2026--guest-scores-and-authenticated-ai).
 - Codex helped scaffold both apps and configure builds. Local lint, type checks, builds and HTTP checks verified the setup.
 - Codex organized the supplied contest screenshots, checked public rules and documented the proposed design. Deployment and performance assumptions still need live tests.
 - Codex compared workspace and testing options and documented the selected Supabase, Drizzle and Gemini setup. The plan reuses validated Gemini lines for identical outcomes. Confirm cache coverage, provider quotas and live behavior before claiming M6(a).
