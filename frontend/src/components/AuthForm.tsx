@@ -71,7 +71,7 @@ export function AuthForm({ onSuccess }: { onSuccess: (session: Session) => void 
           {busy ? "Please wait…" : signup ? "Create account" : "Sign in"} <ArrowRight size={19} />
         </button>
       </form>
-      <p className="mt-6 text-center hint">
+      <p className="mt-6 flex flex-wrap items-center justify-center gap-x-1 hint">
         {signup ? "Already have an account?" : "New to Krikbuzz?"}{" "}
         <button className="font-bold text-primary hover:underline" type="button" disabled={busy}
           onClick={() => { setError(""); setVisible(false); setSignup(!signup) }}>
