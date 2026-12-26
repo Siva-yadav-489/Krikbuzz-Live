@@ -40,7 +40,10 @@ export function authService(users: UserRepository, secret: string) {
         const { payload } = await jwtVerify(token, key, {
           algorithms: ["HS256"], issuer, audience, requiredClaims: ["sub", "exp", "iat"],
         })
-        return payload.sub ? users.findById(payload.sub) : null
+        if (!payload.sub || !payload.exp) return null
+        const user = await users.findById(payload.sub)
+        const expiresAt = payload.exp * 1000
+        return user && expiresAt > Date.now() ? { user, expiresAt } : null
       } catch (error) {
         if (error instanceof errors.JOSEError) return null
         throw error
