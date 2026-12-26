@@ -40,6 +40,26 @@ it("keeps the latest highlights visible when an older summary is retried", () =>
   expect(merge(match, { type: "summary", summary: { ...summary, cycle: 4 } }).summary?.cycle).toBe(4)
 })
 
+it("keeps guest delivery details visible and offers sign-in instead of AI content", () => {
+  const login = vi.fn()
+  const last = ball(51, 9, { commentary: "Private commentary" })
+  const feed = renderToStaticMarkup(createElement(BallFeed, {
+    match: { balls: [last] }, history: "initial", loadOlder: async () => {}, collapse: () => {}, login,
+  }))
+  const highlights = renderToStaticMarkup(createElement(InningsHighlights, {
+    summary: { cycle: 1, innings: 1, highlights: ["Private highlight"] }, login,
+  }))
+  expect(feed).toContain("Ball by ball")
+  expect(feed).toContain("Sai Sudharsan")
+  expect(feed).toContain("One run")
+  expect(feed).toContain("Sign in for AI commentary")
+  expect(feed).toContain("Load previous over")
+  expect(highlights).toContain("Innings highlights")
+  expect(highlights).toContain('aria-haspopup="dialog"')
+  expect(feed + highlights).not.toContain("Private")
+  expect(login).not.toHaveBeenCalled()
+})
+
 it("explains an unplayed over without hiding the last played result", () => {
   const end = ball(10, 2, { finished: true })
   const cancelled = pickKey("fan", { ...end, over: 3 })

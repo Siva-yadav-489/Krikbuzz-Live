@@ -21,9 +21,10 @@ export function overRuns(balls: Ball[]) {
 type Props = Pick<ReturnType<typeof useMatch>, "history" | "loadOlder" | "collapse"> & {
   match: Pick<Match, "balls">
   offline?: boolean
+  login?: () => void
 }
 
-export function BallFeed({ match, history, loadOlder, collapse, offline }: Props) {
+export function BallFeed({ match, history, loadOlder, collapse, offline, login }: Props) {
   const button = useRef<HTMLButtonElement>(null)
   const hasMore = !offline && match.balls[0]?.seq > 1
   // The first tap opts into continuous scrolling. Keep the button usable from the keyboard.
@@ -40,6 +41,9 @@ export function BallFeed({ match, history, loadOlder, collapse, offline }: Props
   return <section className="panel feed" aria-labelledby="feed-heading">
     <div className="feed-heading">
       <h2 id="feed-heading">Ball by ball</h2>
+      {login && history === "initial" && <button className="commentary-login" aria-haspopup="dialog" onClick={login}>
+        <Sparkles size={14} aria-hidden="true"/>Sign in for AI commentary
+      </button>}
       {history !== "initial" && <button className="collapse-feed" disabled={history === "loading"}
         onClick={collapse}>Latest overs <ChevronUp size={16}/></button>}
     </div>
@@ -55,7 +59,10 @@ export function BallFeed({ match, history, loadOlder, collapse, offline }: Props
           <small>{deliveryLabel(b)}</small>
           <BallSymbol ball={b}/>
           <div><b>{b.bowler} <span>to</span> {b.batter}</b>
-            <p>{b.commentary && <Sparkles size={13} role="img" aria-label="AI commentary"/>}{b.commentary ?? labels[b.outcome]}</p>
+            {login ? <button className="delivery-outcome" onClick={login} aria-haspopup="dialog"
+              aria-label={`${labels[b.outcome]} · Sign in for AI commentary on ball ${deliveryLabel(b)}`}>
+              {labels[b.outcome]}
+            </button> : <p>{b.commentary && <Sparkles size={13} role="img" aria-label="AI commentary"/>}{b.commentary ?? labels[b.outcome]}</p>}
           </div>
           <strong>{b.runs}/{b.wickets}</strong>
         </li>)}</ol>
