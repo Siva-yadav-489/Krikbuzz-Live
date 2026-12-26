@@ -2,7 +2,7 @@ import { and, desc, eq, gt, gte, isNull, lte, sql } from "drizzle-orm"
 import type { Ball, Match, Prediction, Rank, User, WindowKey } from "@krikbuzz/shared"
 import type { openDatabase } from "../../db/index.js"
 import { commentary, deliveries as d, messages, predictions as p, summaries, users } from "../../db/schema.js"
-import { oversPerInnings, points, sameOver } from "@krikbuzz/shared"
+import { oversPerInnings, points, sameOver, scoreOnly } from "@krikbuzz/shared"
 import { ended, nextRow, nextWindow, publicBall, type Row } from "./game.js"
 
 type Database = ReturnType<typeof openDatabase>["db"]
@@ -174,25 +174,28 @@ export function matchStore(db: Database, id = "demo", writer = db) {
       .groupBy(users.id).orderBy(desc(total), users.id)
   }
 
-  async function snapshot(): Promise<Match> {
+  async function snapshot(access: "guest" | "member"): Promise<Match> {
     const balls = await recentOvers(undefined, 2)
+    const next = balls.at(-1)?.next ?? nextWindow()
+    if (access === "guest") {
+      return { id, next, balls: balls.map(scoreOnly), chat: [], leaderboard: [], summary: null }
+    }
     const chat = await db.select({ name: users.name, text: messages.text, time: messages.time, id: messages.id })
       .from(messages).innerJoin(users, eq(messages.userId, users.id))
       .where(eq(messages.matchId, id)).orderBy(desc(messages.id)).limit(40)
     const [summary] = await db.select().from(summaries).where(and(eq(summaries.matchId, id),
       sql`cardinality(${summaries.highlights}) = 3`))
       .orderBy(desc(summaries.cycle), desc(summaries.innings)).limit(1)
-    return { id, next: balls.at(-1)?.next ?? nextWindow(), balls,
-      chat: chat.reverse(), leaderboard: await leaderboard(), summary: summary ?? null }
+    return { id, next, balls, chat: chat.reverse(), leaderboard: await leaderboard(), summary: summary ?? null }
   }
 
-  // Concurrent page loads can share one snapshot. Never reuse a completed read.
-  let reading: Promise<Match> | undefined
+  // Share only in-flight reads with the same visibility.
+  const reading: Partial<Record<"guest" | "member", Promise<Match>>> = {}
   return {
     id, latest, history, recentOvers, advance, predict, leaderboard, ball, inningsRows,
-    snapshot() {
-      reading ??= snapshot().finally(() => { reading = undefined })
-      return reading
+    snapshot(access: "guest" | "member") {
+      reading[access] ??= snapshot(access).finally(() => { delete reading[access] })
+      return reading[access]
     },
     async post(user: User, text: string) {
       const time = Date.now()

@@ -1,7 +1,7 @@
 import { Router } from "express"
 import { once } from "node:events"
-import { askSchema, chatSchema, predictionSchema } from "@krikbuzz/shared"
-import { requireUser } from "../../middleware/auth.js"
+import { askSchema, chatSchema, predictionSchema, scoreOnly } from "@krikbuzz/shared"
+import { optionalUser, requireUser } from "../../middleware/auth.js"
 import type { AuthService } from "../auth/auth.service.js"
 import { createAsk } from "../ai/ask.js"
 import { chatLimit, chatModerator } from "../chat/moderation.js"
@@ -20,19 +20,22 @@ export function matchRoutes(auth: AuthService, live: Live) {
   const ask = createAsk(generate)
   const moderate = chatModerator(generate)
   const authenticated = requireUser(auth)
-  router.get("/", async (_req, res) => {
-    res.json({ matches: [{ ...await store.snapshot(), aiConfigured: Boolean(generate) }] })
+  const viewer = optionalUser(auth)
+  router.get("/", viewer, async (_req, res) => {
+    const match = await store.snapshot(res.locals.user ? "member" : "guest")
+    res.json({ matches: [{ ...match, aiConfigured: Boolean(res.locals.user && generate) }] })
   })
   router.use("/:id", (req, res, next) => {
     if (req.params.id !== store.id) return res.status(404).json({ error: "Unknown match." })
     next()
   })
-  router.get("/:id/overs", async (req, res) => {
+  router.get("/:id/overs", viewer, async (req, res) => {
     const before = cursor(req.query.before)
     if (!before || before > 2147483647) return res.status(400).json({ error: "Invalid sequence." })
-    res.json({ balls: await store.recentOvers(before) })
+    const balls = await store.recentOvers(before)
+    res.json({ balls: res.locals.user ? balls : balls.map(scoreOnly) })
   })
-  router.get("/:id/balls", async (req, res) => {
+  router.get("/:id/balls", viewer, async (req, res) => {
     let since = cursor(req.query.since)
     if (since === null) return res.status(400).json({ error: "Invalid sequence." })
     const end = (await store.latest())?.seq ?? 0
@@ -42,7 +45,7 @@ export function matchRoutes(auth: AuthService, live: Live) {
       const page = await store.history(since, end)
       if (!page.length) throw new Error("Missing delivery")
       since = page[page.length - 1].seq
-      if (!res.write(separator + JSON.stringify(page).slice(1, -1))) {
+      if (!res.write(separator + JSON.stringify(res.locals.user ? page : page.map(scoreOnly)).slice(1, -1))) {
         await once(res, "drain", { signal: AbortSignal.timeout(15000) })
       }
       separator = ","
@@ -62,7 +65,7 @@ export function matchRoutes(auth: AuthService, live: Live) {
       "This over is locked. Choose the upcoming over." : "You already predicted this over." })
     res.status(201).json({ prediction: input.data })
   })
-  router.get("/:id/leaderboard", async (_req, res) => res.json({ leaderboard: await store.leaderboard() }))
+  router.get("/:id/leaderboard", authenticated, async (_req, res) => res.json({ leaderboard: await store.leaderboard() }))
   router.post("/:id/chat", authenticated, async (req, res) => {
     const parsed = chatSchema.safeParse(req.body)
     if (!parsed.success) return res.status(400).json({ error: "Enter up to 300 characters." })

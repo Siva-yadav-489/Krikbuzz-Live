@@ -54,12 +54,12 @@ it.skipIf(!url)("restores over runs on restart, recovers from a sequence conflic
     expect((await chase.advance(true, true))?.settled).toBe(true)
     expect((await chase.leaderboard())[0].points).toBe(10)
     const restarted = matchStore(db, chase.id)
-    expect((await restarted.snapshot()).summary).toBeNull()
+    expect((await restarted.snapshot("member")).summary).toBeNull()
     const pending = await restarted.pendingSummary()
     expect(pending?.innings).toBe(2)
     await restarted.saveSummary(pending!, ["Score", "Boundaries", "Extras"])
     expect(await restarted.pendingSummary()).toBeUndefined()
-    expect((await restarted.snapshot()).summary?.highlights).toHaveLength(3)
+    expect((await restarted.snapshot("member")).summary?.highlights).toHaveLength(3)
 
     const early = matchStore(db, randomUUID())
     await db.insert(deliveries).values({
@@ -125,20 +125,27 @@ it.skipIf(!url)("checks the migrated match API, concurrency, restart and socket 
     const api = request(server)
     const path = "/api/matches/" + store.id
     await api.get("/api/ready").expect(200)
-    const configured = await api.get("/api/matches").expect(200)
-    expect(configured.body.matches[0].aiConfigured).toBe(true)
+    const guest = await api.get("/api/matches").expect(200)
+    expect(guest.body.matches[0].aiConfigured).toBe(false)
+    await api.get("/api/matches").set("Authorization", "Bearer invalid").expect(401)
+    await api.post(path + "/ask").send({ question: "Score?" }).expect(401)
+    await api.post(path + "/chat").send({ text: "Hello" }).expect(401)
+    await api.get(path + "/leaderboard").expect(401)
     const withoutModel = request(createApp({ clientOrigin, auth, live: liveMatch(store, hub.publish) }))
-    const unavailable = await withoutModel.get("/api/matches").expect(200)
-    expect(unavailable.body.matches[0].aiConfigured).toBe(false)
     await api.get(path + "/balls?since=-1").expect(400)
     await api.get("/api/matches/unknown/balls").expect(404)
     const { body } = await api.post("/api/auth/signup").send({
       email: randomUUID() + "@example.org", name: "Test", password: randomUUID(),
     }).expect(201)
     const post = (route: string) => api.post(path + route).set("Authorization", "Bearer " + body.token)
+    const member = (route: string) => api.get(route).set("Authorization", "Bearer " + body.token)
+    const configured = await member("/api/matches").expect(200)
+    expect(configured.body.matches[0].aiConfigured).toBe(true)
+    const unavailable = await withoutModel.get("/api/matches").set("Authorization", "Bearer " + body.token).expect(200)
+    expect(unavailable.body.matches[0].aiConfigured).toBe(false)
     await withoutModel.post(path + "/chat").set("Authorization", "Bearer " + body.token)
       .send({ text: "Good game" }).expect(503)
-    expect((await store.snapshot()).chat).toHaveLength(0)
+    expect((await store.snapshot("member")).chat).toHaveLength(0)
     await post("/simulate").expect(403)
     const predict = () => post("/predictions").send({ innings: 1, over: 1, bucket: "6-10" })
     const results = await Promise.all([predict(), predict()])
@@ -195,7 +202,7 @@ it.skipIf(!url)("checks the migrated match API, concurrency, restart and socket 
     if (first.at(-1)?.legalBalls === 6) {
       const earned = points(first.at(-1)!.runs, "6-10")
       expect((await restored.leaderboard())[0].points).toEqual(earned)
-      const standings = await api.get(path + "/leaderboard").expect(200)
+      const standings = await member(path + "/leaderboard").expect(200)
       expect(standings.body.leaderboard[0].points).toBe(earned)
       await expect.poll(() => rankings.slice(0, count).every(scores => scores.includes(earned))).toBe(true)
     }
@@ -203,7 +210,7 @@ it.skipIf(!url)("checks the migrated match API, concurrency, restart and socket 
     await post("/chat").send({ text: "You idiot" }).expect(422)
     for (let i = 0; i < 4; i++) await post("/chat").send({ text: "Good game" }).expect(201)
     await post("/chat").send({ text: "Again" }).expect(429)
-    expect((await restored.snapshot()).chat).toHaveLength(4)
+    expect((await restored.snapshot("member")).chat).toHaveLength(4)
     const second = await api.post("/api/auth/signup").send({
       email: randomUUID() + "@example.org", name: "Second fan", password: randomUUID(),
     }).expect(201)
@@ -213,7 +220,7 @@ it.skipIf(!url)("checks the migrated match API, concurrency, restart and socket 
     await api.post("/api/matches/" + other.id + "/chat").set("Authorization", "Bearer " + second.body.token)
       .send({ text: "Wrong room" }).expect(404)
     await other.post(second.body.user, "Other room")
-    expect((await other.snapshot()).chat.map(message => message.text)).toEqual(["Other room"])
+    expect((await other.snapshot("member")).chat.map(message => message.text)).toEqual(["Other room"])
     await expect.poll(() => chatLogs.every(log => log.length === 5)).toBe(true)
     for (const log of chatLogs) expect(log).toEqual([...Array(4).fill("Good game"), "Great over"])
     // Finish two innings without waiting for the normal 2.5-second timer.
@@ -224,7 +231,7 @@ it.skipIf(!url)("checks the migrated match API, concurrency, restart and socket 
     }
     expect(last?.cycle).toBe(2)
     expect(last?.innings).toBe(1)
-    const recent = (await restored.snapshot()).balls
+    const recent = (await restored.snapshot("member")).balls
     const oldest = recent[0]
     expect(oldest.cycle).toBe(1)
     expect(oldest.innings).toBe(2)
@@ -236,10 +243,23 @@ it.skipIf(!url)("checks the migrated match API, concurrency, restart and socket 
     expect(sameOver(page[0], oldest)).toBe(false)
     await api.get(path + "/overs?before=1").expect(200, { balls: [] })
     await api.get(path + "/overs?before=-1").expect(400)
-    await expect.poll(async () => (await restored.snapshot()).summary?.innings).toBe(2)
-    expect((await restored.snapshot()).summary?.highlights).toHaveLength(3)
+    await expect.poll(async () => (await restored.snapshot("member")).summary?.innings).toBe(2)
+    expect((await restored.snapshot("member")).summary?.highlights).toHaveLength(3)
     await restored.loadLines()
     expect((await restored.history(0, 11)).every(b => b.commentary)).toBe(true)
+    const publicMatch = (await api.get("/api/matches").expect(200)).body.matches[0]
+    expect(publicMatch).toMatchObject({ aiConfigured: false, chat: [], leaderboard: [], summary: null })
+    expect(publicMatch.balls.every((b: Ball) => b.commentary === null)).toBe(true)
+    const signedMatch = (await member("/api/matches").expect(200)).body.matches[0]
+    expect(signedMatch.chat).toHaveLength(5)
+    expect(signedMatch.summary.highlights).toHaveLength(3)
+    for (const suffix of ["/balls?since=7", "/overs?before=11"]) {
+      const anonymous = (await api.get(path + suffix).expect(200)).body.balls as Ball[]
+      const signed = (await member(path + suffix).expect(200)).body.balls as Ball[]
+      expect(anonymous.map(b => b.seq)).toEqual(signed.map(b => b.seq))
+      expect(anonymous.every(b => b.commentary === null)).toBe(true)
+      expect(signed.some(b => b.commentary)).toBe(true)
+    }
   } finally {
     for (const socket of sockets) socket.terminate()
     live.stop()
