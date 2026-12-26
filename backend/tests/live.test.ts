@@ -107,13 +107,13 @@ it.skipIf(!url)("checks the migrated match API, concurrency, restart and socket 
   const store = matchStore(db, randomUUID(), writer)
   const clientOrigin = "http://localhost:5173"
   const server = createServer()
-  const hub = attachHub(server, store, clientOrigin)
+  const hub = attachHub(server, store, clientOrigin, auth.authenticate)
   const live = liveMatch(store, hub.publish, async (instruction, data) => {
     if (instruction.startsWith("Moderate")) return { safe: true }
     if (instruction.startsWith("Classify")) return { intent: "top" }
     if (instruction.startsWith("Pick")) return { indexes: [0, 1, 2] }
     return { line: (data as { phrases: string[] }).phrases[0] }
-  })
+  }, hub.hasSignedInViewers)
   const sockets: WebSocket[] = []
   server.on("request", createApp({ clientOrigin, auth, live, checkDatabase }))
   server.listen(0, "127.0.0.1")
@@ -147,7 +147,7 @@ it.skipIf(!url)("checks the migrated match API, concurrency, restart and socket 
     const chatLogs: string[][] = []
     const rankings: number[][] = []
     const connect = async (seq: number) => {
-      const socket = new WebSocket(`ws://127.0.0.1:${address.port}/ws?matchId=${store.id}&since=${seq}`)
+      const socket = new WebSocket(`ws://127.0.0.1:${address.port}/ws?matchId=${store.id}&since=${seq}&auth=1`)
       sockets.push(socket)
       const seen: number[] = []
       const chat: string[] = []
@@ -161,6 +161,7 @@ it.skipIf(!url)("checks the migrated match API, concurrency, restart and socket 
         if (event.type === "leaderboard") scores.push(event.leaderboard[0].points)
       })
       await once(socket, "open")
+      socket.send(body.token)
       return seen
     }
     const count = Number(process.env.TEST_CLIENTS ?? 50)
@@ -171,6 +172,7 @@ it.skipIf(!url)("checks the migrated match API, concurrency, restart and socket 
       const size = Math.min(batch, count - histories.length)
       histories.push(...await Promise.all(Array.from({ length: size }, () => connect(0))))
     }
+    await expect.poll(hub.hasSignedInViewers).toBe(true)
     let worst = 0
     for (let seq = 1; seq <= 10; seq++) {
       const { body: { ball } } = await post("/simulate").expect(200)

@@ -68,6 +68,12 @@ export type Ball = WindowKey & {
   commentary: string | null
 }
 
+// Guest responses and offline storage share this projection. Never mutate a
+// cached delivery that a signed-in reader may be receiving at the same time.
+export function scoreOnly(ball: Ball): Ball {
+  return { ...ball, commentary: null }
+}
+
 // The sixth delivery is 8.6 even though the scoreboard already reads 9.0 overs.
 export function deliveryLabel({ over, legalBalls, legal }: Ball) {
   const completed = over - 1

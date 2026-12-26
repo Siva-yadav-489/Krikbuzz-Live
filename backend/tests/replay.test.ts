@@ -4,6 +4,61 @@ import { expect, it, vi } from "vitest"
 import { WebSocket } from "ws"
 import { attachHub } from "../src/ws/hub.js"
 import { nextRow, publicBall } from "../src/modules/matches/game.js"
+import type { Update } from "@krikbuzz/shared"
+
+it("keeps guest replay and live events score-only alongside a verified viewer", async () => {
+  const server = createServer()
+  const first = nextRow("demo", undefined, "four")
+  const user = { id: "fan", email: "fan@example.org", name: "Fan", role: "fan" as const }
+  const hub = attachHub(server, {
+    id: "demo", latest: async () => first, history: async () => [publicBall(first, "Four!")],
+  }, "http://localhost:5173", async token =>
+    token === "valid" ? { user, expiresAt: Date.now() + 1500 } : null)
+  server.listen(0, "127.0.0.1")
+  await once(server, "listening")
+  const address = server.address()
+  if (!address || typeof address === "string") throw new Error("Missing port")
+  const base = `ws://127.0.0.1:${address.port}/ws?matchId=demo&since=0`
+  const sockets: WebSocket[] = []
+  function connect(token?: string) {
+    const socket = new WebSocket(base + (token ? "&auth=1" : ""))
+    sockets.push(socket)
+    const events: Update[] = []
+    if (token) socket.once("open", () => socket.send(token))
+    socket.on("message", data => events.push(JSON.parse(data.toString())))
+    return { events, closed: once(socket, "close") }
+  }
+  try {
+    const guest = connect()
+    const invalid = connect("invalid")
+    expect((await invalid.closed)[0]).toBe(4001)
+    expect(invalid.events).toEqual([])
+    await expect.poll(() => guest.events.length).toBe(1)
+    expect(hub.hasSignedInViewers()).toBe(false)
+    const member = connect("valid")
+    await expect.poll(() => member.events.length).toBe(1)
+    expect(hub.hasSignedInViewers()).toBe(true)
+    hub.publish({ type: "commentary", outcome: "four", commentary: "Four!" })
+    hub.publish({ type: "summary", summary: { cycle: 1, innings: 1, highlights: ["a", "b", "c"] } })
+    hub.publish({ type: "leaderboard", leaderboard: [] })
+    hub.publish({ type: "chat", message: { name: "Fan", text: "Great!", id: 1, time: 1 } })
+    const second = nextRow("demo", first, "six")
+    hub.publish(publicBall(second, "Six!"))
+    await expect.poll(() => guest.events.length).toBe(2)
+    expect(guest.events).toEqual([publicBall(first), publicBall(second)])
+    await expect.poll(() => member.events.length).toBe(6)
+    expect(member.events[0]).toMatchObject({ commentary: "Four!" })
+    expect(member.events.at(-1)).toMatchObject({ commentary: "Six!" })
+    expect((await member.closed)[0]).toBe(4001)
+    expect(hub.hasSignedInViewers()).toBe(false)
+    hub.publish(publicBall(nextRow("demo", second, "dot")))
+    await expect.poll(() => guest.events.length).toBe(3)
+  } finally {
+    for (const socket of sockets) socket.terminate()
+    hub.close()
+    server.close()
+  }
+})
 
 it("shares in-flight reads during a reconnect wave and skips reads at the live cursor", async () => {
   const server = createServer()
@@ -69,17 +124,17 @@ it("queues a live delivery during replay and drops overlap at the history bounda
   const address = server.address()
   if (!address || typeof address === "string") throw new Error("Missing port")
   const base = `ws://127.0.0.1:${address.port}/ws`
-  expect(hub.hasViewers()).toBe(false)
+  expect(hub.hasSignedInViewers()).toBe(false)
   const client = new WebSocket(base + "?matchId=demo&since=0")
   const received: number[] = []
   client.on("message", data => received.push(JSON.parse(data.toString()).seq))
   try {
     await expect.poll(() => received).toEqual([1, 2, 3])
-    expect(hub.hasViewers()).toBe(true)
+    expect(hub.hasSignedInViewers()).toBe(false)
     const other = new WebSocket(base + "?matchId=other&since=0")
     expect((await once(other, "close"))[0]).toBe(1008)
     client.close()
-    await expect.poll(hub.hasViewers).toBe(false)
+    await expect.poll(hub.hasSignedInViewers).toBe(false)
   } finally {
     client.terminate()
     hub.close()
