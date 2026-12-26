@@ -51,7 +51,7 @@ it.skipIf(!url)("restores over runs on restart, recovers from a sequence conflic
     })
     await chase.predict(fan.id, { innings: 2, over: 1, bucket: "0-5" })
     force("single")
-    expect((await chase.advance(true))?.settled).toBe(true)
+    expect((await chase.advance(true, true))?.settled).toBe(true)
     expect((await chase.leaderboard())[0].points).toBe(10)
     const restarted = matchStore(db, chase.id)
     expect((await restarted.snapshot()).summary).toBeNull()
@@ -82,6 +82,7 @@ it.skipIf(!url)("restores over runs on restart, recovers from a sequence conflic
     await winning.finishing
     const [cancelled] = await db.select().from(predictions).where(eq(predictions.matchId, early.id))
     expect(cancelled.points).toBe(0)
+    expect(await early.pendingSummary()).toBeUndefined()
 
     // The prior simulator ended at five overs. Look ahead without leaking the
     // next delivery across the requested replay cutoff.

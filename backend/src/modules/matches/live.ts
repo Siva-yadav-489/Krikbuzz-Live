@@ -4,7 +4,7 @@ import { highlights, writeLine, type Generate } from "../ai/gemini.js"
 
 export type Publish = (update: Update) => void
 
-export function liveMatch(store: MatchStore, publish: Publish, generate?: Generate, hasViewers = () => true) {
+export function liveMatch(store: MatchStore, publish: Publish, generate?: Generate, hasSignedInViewers = () => false) {
   let nextSummaryCheck = 0
   const pending = new Set<string>()
   const retry = new Map<string, { at: number; delay: number }>()
@@ -29,31 +29,37 @@ export function liveMatch(store: MatchStore, publish: Publish, generate?: Genera
     if (writing || stopped) return
     writing = true
     try {
-      const result = await store.advance(manual)
+      const result = await store.advance(manual, !!generate && hasSignedInViewers())
       if (!result) return
       const { row, settled } = result
       const writeMs = Date.now() - row.time
       const ball = store.ball(row)
       publish(ball)
       if (writeMs > 500) console.warn("Slow delivery write", { seq: row.seq, writeMs, settled })
+      if (ball.finished) nextSummaryCheck = 0
+      if (!hasSignedInViewers()) return ball
       if (settled) background("leaderboard", async () => {
         publish({ type: "leaderboard", leaderboard: await store.leaderboard() })
       })
       const { outcome } = ball
-      if (generate && !ball.commentary && (!retry.has(outcome) || hasViewers())) background(outcome, async () => {
+      if (generate && !ball.commentary) background(outcome, async () => {
         const commentary = await writeLine(generate, ball)
         await store.saveLine(outcome, commentary)
         publish({ type: "commentary", outcome, commentary })
       })
       // Recover after a restart, prioritize new innings, and pace older work.
-      if (ball.finished) nextSummaryCheck = 0
-      if (generate && hasViewers() && Date.now() >= nextSummaryCheck) background("summary", async () => {
+      if (generate && Date.now() >= nextSummaryCheck) background("summary", async () => {
         nextSummaryCheck = Infinity
         try {
           const completed = await store.pendingSummary()
           if (!completed) return
           const { cycle, innings } = completed
           const rows = await store.inningsRows(completed)
+          // The final signed-in viewer may have left during the database reads.
+          if (!hasSignedInViewers()) {
+            nextSummaryCheck = 0
+            return
+          }
           const lines = await highlights(generate, rows.map(store.ball))
           await store.saveSummary(completed, lines)
           publish({ type: "summary", summary: { cycle, innings, highlights: lines } })

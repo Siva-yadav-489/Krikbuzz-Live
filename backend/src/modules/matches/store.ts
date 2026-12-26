@@ -103,7 +103,7 @@ export function matchStore(db: Database, id = "demo", writer = db) {
   // startup or a failed write. The (match, seq) primary key rejects stale writers.
   let checkpoint: { last?: Row; overRuns: number } | undefined
 
-  async function advance(manual = false) {
+  async function advance(manual = false, queueSummary = false) {
     if (!checkpoint) {
       const { rows } = await recentRows(undefined, 1, writer)
       const overRuns = rows.reduce((sum, row) => sum + deliveryRuns(row), 0)
@@ -130,7 +130,8 @@ export function matchStore(db: Database, id = "demo", writer = db) {
           else ${points(runs, "11+")}::int end` }
         const picks = and(eq(p.matchId, id), eq(p.cycle, row.cycle), eq(p.innings, row.innings),
           ended(row) ? gte(p.over, row.over) : eq(p.over, row.over), isNull(p.points))
-        // Empty highlights mark unfinished work. Commit the marker with the final ball.
+        // Guest-only innings never create a backlog of model calls for a later login.
+        const needsSummary = queueSummary && ended(row)
         const marker = { matchId: id, cycle: row.cycle, innings: row.innings, highlights: [] }
         if (opening || (ended(row) && row.over < oversPerInnings)) {
           // A pick for this opening ball or an unplayed next over may commit
@@ -138,13 +139,13 @@ export function matchStore(db: Database, id = "demo", writer = db) {
           await writer.transaction(async tx => {
             await tx.insert(d).values(delivery)
             const queued = tx.$with("queued").as(tx.insert(summaries).values(marker).returning())
-            await tx.with(queued).update(p).set(score).where(picks)
+            await tx.with(...(needsSummary ? [queued] : [])).update(p).set(score).where(picks)
           })
         } else {
           // The over is already locked. PostgreSQL commits both writes atomically.
           const closing = writer.$with("closing").as(writer.insert(d).values(delivery).returning({ seq: d.seq }))
           const queued = writer.$with("queued").as(writer.insert(summaries).values(marker).returning())
-          await writer.with(closing, ...(ended(row) ? [queued] : [])).update(p).set(score).where(picks)
+          await writer.with(closing, ...(needsSummary ? [queued] : [])).update(p).set(score).where(picks)
         }
       }
     } catch (error) {
