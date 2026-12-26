@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { Check, ChevronDown, CircleUserRound, LockKeyhole, LogOut, RefreshCw, Target, Trophy } from "lucide-react"
+import { Check, ChevronDown, CircleUserRound, LockKeyhole, LogOut, RefreshCw, Sparkles, Target, Trophy } from "lucide-react"
 import { abbreviations, buckets, oversPerInnings, teams, type Ball, type Match, type WindowKey } from "@krikbuzz/shared"
 import { useMatch } from "../hooks/useMatch"
 import { type Account, useSend } from "../hooks/useSend"
@@ -91,8 +91,9 @@ function Leaderboard({ match }: { match: Match }) {
   </section>
 }
 
-export function MatchCentre({ account, chatKey }: { account: Account; chatKey: number }) {
-  const { match, last, balls, status, retry, history, loadOlder, collapse } = useMatch()
+export function MatchCentre({ account }: { account: Account }) {
+  const { session } = account
+  const { match, last, balls, status, retry, history, loadOlder, collapse } = useMatch(session?.token, account.logout)
   const disconnected = status === "Offline" || status === "Reconnecting"
   return <main className="centre">
     <header className="mast">
@@ -106,7 +107,7 @@ export function MatchCentre({ account, chatKey }: { account: Account; chatKey: n
         </div> : <button onClick={account.login}><CircleUserRound size={16}/> Sign in</button>}
       </div>
     </header>
-    <div className="wrap workspace">
+    <div className={session ? "wrap workspace" : "wrap workspace guest"}>
       <div className="score-stack">
         <section className="panel score">
           <div className="match-meta">
@@ -120,19 +121,26 @@ export function MatchCentre({ account, chatKey }: { account: Account; chatKey: n
             <button onClick={retry}><RefreshCw size={14}/> Retry</button>
           </div>}
         </section>
-        {match?.summary && <InningsHighlights summary={match.summary}/>}
+        {session && match?.summary && <InningsHighlights summary={match.summary}/>}
+        {!session && <section className="panel guest-prompt">
+          <div>
+            <h2><Sparkles size={17} aria-hidden="true"/>Sign in for AI commentary</h2>
+            <p className="hint">Get innings highlights, ask AI about the match, predict runs and join fan chat.</p>
+          </div>
+          <button className="action" onClick={account.login}>Sign in</button>
+        </section>}
       </div>
-      {!match && balls.length > 0 && <BallFeed match={{ balls }} history={history} loadOlder={loadOlder} collapse={collapse} offline/>}
-      {match && <>
+      {session && !match && balls.length > 0 && <BallFeed match={{ balls }} history={history} loadOlder={loadOlder} collapse={collapse} offline/>}
+      {session && match && <>
         <aside>
           <Prediction account={account} next={match.next} current={match.balls.at(-1)}
-            key={pickKey(account.session?.user.id ?? "guest", match.next)}/>
-          <FanChat match={match} account={account} key={chatKey}/>
+            key={pickKey(session.user.id, match.next)}/>
+          <FanChat match={match} account={account}/>
           <Leaderboard match={match}/>
         </aside>
         <BallFeed match={match} history={history} loadOlder={loadOlder} collapse={collapse}/>
-        {account.session && <PredictionResult userId={account.session.user.id} balls={match.balls}/>}
-        <AskMatch account={account} configured={match.aiConfigured} key={chatKey}/>
+        <PredictionResult userId={session.user.id} balls={match.balls}/>
+        <AskMatch account={account} configured={match.aiConfigured}/>
       </>}
     </div>
   </main>

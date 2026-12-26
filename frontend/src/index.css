@@ -51,6 +51,11 @@ svg { flex-shrink: 0; }
   font-size: 13px;
 }
 .panel .hint { padding: var(--pad); }
+.workspace.guest { max-width: 696px; grid-template-columns: minmax(0, 1fr); }
+.guest-prompt { display: flex; align-items: center; gap: var(--gap); padding: var(--pad); }
+.guest-prompt h2 { display: flex; align-items: center; gap: 8px; }
+.guest-prompt .hint { padding: 4px 0 0; }
+.guest-prompt .action { flex: none; margin-left: auto; padding-inline: 18px; }
 .api-status { text-align: center; padding: 16px 0 88px; }
 .wrap { width: min(1056px, 100% - 48px); margin-inline: auto; }
 .mast { background: white; border-bottom: 1px solid var(--rule); }
@@ -330,6 +335,8 @@ dialog h1 { font-size: 22px; letter-spacing: -.03em; }
   .prompt input, .field input { font-size: 16px; }
 }
 @media (max-width: 540px) {
+  .guest-prompt { flex-direction: column; align-items: stretch; }
+  .guest-prompt .action { margin-left: 0; }
   .team { gap: 8px; font-size: 14px; }
   .crest { height: 30px; width: 30px; font-size: 10px; }
   .total { font-size: 22px; }

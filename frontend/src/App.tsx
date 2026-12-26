@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import type { Session } from "@krikbuzz/shared"
 import { X } from "lucide-react"
 import { restoreSession, tokenKey, type SessionState } from "@/session"
@@ -7,8 +7,6 @@ import { MatchCentre } from "./components/MatchCentre"
 
 export function App() {
   const dialog = useRef<HTMLDialogElement>(null)
-  // Keep guest drafts through sign-in, but discard all chat state on sign-out.
-  const [chatKey, setChatKey] = useState(0)
   const [state, setState] = useState<SessionState>(() => {
     const token = sessionStorage.getItem(tokenKey)
     return token ? { status: "checking", token } : { status: "anonymous" }
@@ -33,15 +31,14 @@ export function App() {
     setState({ status: "signedIn", session: data })
   }
 
-  function signOut() {
+  const signOut = useCallback(() => {
     dialog.current?.close()
     sessionStorage.removeItem(tokenKey)
-    setChatKey(key => key + 1)
     setState({ status: "anonymous" })
-  }
+  }, [])
 
   return <>
-    <MatchCentre chatKey={chatKey} account={{
+    <MatchCentre key={state.status === "signedIn" ? state.session.user.id : "guest"} account={{
       session: state.status === "signedIn" ? state.session : undefined,
       login: () => dialog.current?.showModal(),
       logout: signOut,
