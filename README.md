@@ -31,7 +31,7 @@ On a fresh checkout, copy [backend/.env.example](backend/.env.example) to `backe
 
 The demo uses the [starting XIs from the 31 May 2026 IPL final](https://www.tribuneindia.com/news/sports/ipl-2026-royal-challengers-bengaluru-wins-toss-opts-to-field-vs-gujarat-titans-in-final/amp). Gujarat Titans bat first against Royal Challengers Bengaluru. The simulation generates its own deliveries and scores.
 
-Guests see the live scorecard and a sign-in prompt. The score and reconnect replay work without an account. Choose **Sign in → Create account** to unlock the full feed, AI commentary, highlights, Ask AI, chat, predictions and standings.
+Guests see the full match layout and can follow the live score, read delivery outcomes and browse older overs. Select **Innings highlights**, **Sign in for AI commentary** or a delivery to open the account dialog. Predictions, fan chat, standings and Ask AI also prompt for sign-in when used. Choose **Sign in → Create account** to join.
 
 Once signed in, expand **Innings highlights** just below it to see the latest available summary. The current and previous overs are visible by default. Select **Load previous over** to enable infinite scroll and **Latest overs** to return to the live view. When you pick a range, all three options lock for that over. A checkmark confirms the saved range. When the predicted over begins, the card keeps your pick visible and opens the next prediction. After a predicted over ends, a seven-second notice shows the pick, actual runs and points.
 
