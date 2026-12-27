@@ -8,7 +8,13 @@ import { ended, nextRow, nextWindow, publicBall, type Row } from "./game.js"
 type Database = ReturnType<typeof openDatabase>["db"]
 type Tx = Parameters<Parameters<Database["transaction"]>[0]>[0]
 
-export function matchStore(db: Database, id = "demo", writer = db) {
+// A local preview can serve the production bundle too. Only Render owns the live sequence.
+export function demoStore({ db, writer }: Pick<ReturnType<typeof openDatabase>, "db" | "writer">, onRender: boolean) {
+  return matchStore(db, onRender ? "demo" : "demo-local", writer, "demo")
+}
+
+// Keep the database key (including advisory locks) separate from the public API name.
+export function matchStore(db: Database, id = "demo", writer = db, publicId = id) {
   const match = eq(d.matchId, id)
   const lines = new Map<string, string>()
 
@@ -25,7 +31,9 @@ export function matchStore(db: Database, id = "demo", writer = db) {
   }
 
   function ball(row: Row) {
-    return publicBall(row, lines.get(row.outcome) ?? null)
+    const event = publicBall(row, lines.get(row.outcome) ?? null)
+    event.matchId = publicId
+    return event
   }
 
   function deliveryRuns(row: Row) {
@@ -178,23 +186,25 @@ export function matchStore(db: Database, id = "demo", writer = db) {
     const balls = await recentOvers(undefined, 2)
     const next = balls.at(-1)?.next ?? nextWindow()
     if (access === "guest") {
-      return { id, next, balls: balls.map(scoreOnly), chat: [], leaderboard: [], summary: null }
+      return { id: publicId, next, balls: balls.map(scoreOnly), chat: [], leaderboard: [], summary: null }
     }
     const chat = await db.select({ name: users.name, text: messages.text, time: messages.time, id: messages.id })
       .from(messages).innerJoin(users, eq(messages.userId, users.id))
       .where(eq(messages.matchId, id)).orderBy(desc(messages.id)).limit(40)
     const completed = lastCompletedInnings(balls.at(-1))
-    const [summary] = completed ? await db.select().from(summaries).where(and(
+    const [summary] = completed ? await db.select({
+      cycle: summaries.cycle, innings: summaries.innings, highlights: summaries.highlights,
+    }).from(summaries).where(and(
       eq(summaries.matchId, id), eq(summaries.cycle, completed.cycle), eq(summaries.innings, completed.innings),
       sql`cardinality(${summaries.highlights}) = 3`,
     )) : []
-    return { id, next, balls, chat: chat.reverse(), leaderboard: await leaderboard(), summary: summary ?? null }
+    return { id: publicId, next, balls, chat: chat.reverse(), leaderboard: await leaderboard(), summary: summary ?? null }
   }
 
   // Share only in-flight reads with the same visibility.
   const reading: Partial<Record<"guest" | "member", Promise<Match>>> = {}
   return {
-    id, latest, history, recentOvers, advance, predict, leaderboard, ball, inningsRows,
+    id: publicId, latest, history, recentOvers, advance, predict, leaderboard, ball, inningsRows,
     snapshot(access: "guest" | "member") {
       reading[access] ??= snapshot(access).finally(() => { delete reading[access] })
       return reading[access]

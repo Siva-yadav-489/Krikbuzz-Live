@@ -5,7 +5,7 @@ import { userRepository } from "./modules/auth/auth.repository.js"
 import { authService } from "./modules/auth/auth.service.js"
 import { createServer } from "node:http"
 import { createShutdown } from "./shutdown.js"
-import { matchStore } from "./modules/matches/store.js"
+import { demoStore } from "./modules/matches/store.js"
 import { liveMatch } from "./modules/matches/live.js"
 import { attachHub } from "./ws/hub.js"
 import { gemini } from "./modules/ai/gemini.js"
@@ -17,7 +17,7 @@ const database = process.env.DATABASE_URL && secret ? openDatabase() : undefined
 const auth = database && secret ? authService(userRepository(database.db), secret) : undefined
 if (!auth) console.warn("Auth disabled. Configure DATABASE_URL and JWT_SECRET in backend/.env.")
 const server = createServer()
-const store = database && matchStore(database.db, "demo", database.writer)
+const store = database && demoStore(database, process.env.RENDER === "true")
 const hub = store && auth && attachHub(server, store, clientOrigin, auth.authenticate)
 const live = store && hub && liveMatch(store, hub.publish, gemini(), hub.hasSignedInViewers)
 const app = createApp({ clientOrigin, serveFrontend, auth, live, checkDatabase: database?.checkDatabase })

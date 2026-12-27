@@ -11,12 +11,53 @@ import { deliveries, predictions, summaries, users } from "../src/db/schema.js"
 import * as game from "../src/modules/matches/game.js"
 import { authService } from "../src/modules/auth/auth.service.js"
 import { userRepository } from "../src/modules/auth/auth.repository.js"
-import { matchStore } from "../src/modules/matches/store.js"
+import { demoStore, matchStore } from "../src/modules/matches/store.js"
 import { liveMatch } from "../src/modules/matches/live.js"
 import { attachHub } from "../src/ws/hub.js"
 import { points, sameOver, type Ball } from "@krikbuzz/shared"
 
 const url = process.env.TEST_DATABASE_URL
+it.skipIf(!url)("isolates local and Render writers while both serve the public demo match", async () => {
+  if (new URL(url!).hostname !== "127.0.0.1") throw new Error("Use disposable local PostgreSQL only")
+  process.env.DATABASE_URL = url
+  const database = openDatabase()
+  const { db } = database
+  try {
+    const local = demoStore(database, false)
+    const render = demoStore(database, true)
+    const [fan] = await db.insert(users).values({
+      name: "Test", email: randomUUID() + "@example.org", passwordHash: "unused",
+    }).returning()
+    const stores = [local, render]
+    const start = await Promise.all(stores.map(store => store.latest()))
+    const cursors = start.map(row => row?.seq ?? 0)
+    expect(await local.predict(fan.id, { ...game.nextWindow(start[0]), bucket: "6-10" })).toBe("accepted")
+    expect((await render.leaderboard()).some(row => row.id === fan.id)).toBe(false)
+    expect(await render.predict(fan.id, { ...game.nextWindow(start[1]), bucket: "6-10" })).toBe("accepted")
+    const message = await local.post(fan, "Local only")
+    expect((await render.snapshot("member")).chat).not.toContainEqual(message)
+    expect((await local.snapshot("member")).chat).toContainEqual(message)
+
+    const streams = stores.map(store => liveMatch(store, vi.fn()))
+    for (let offset = 1; offset <= 8; offset++) {
+      const balls = await Promise.all(streams.map(stream => stream.tick(true)))
+      balls.forEach((ball, i) => expect(ball).toMatchObject({ matchId: "demo", seq: cursors[i] + offset }))
+    }
+    await streams[0].tick(true)
+    expect(await local.latest()).toMatchObject({ matchId: "demo-local", seq: cursors[0] + 9 })
+    expect(await render.latest()).toMatchObject({ matchId: "demo", seq: cursors[1] + 8 })
+    for (const [index, store] of stores.entries()) {
+      const since = cursors[index]
+      expect(store.id).toBe("demo")
+      expect((await store.snapshot("guest")).id).toBe("demo")
+      expect((await store.history(since, since + 8)).map(b => [b.matchId, b.seq]))
+        .toEqual(Array.from({ length: 8 }, (_, i) => ["demo", since + i + 1]))
+    }
+  } finally {
+    await database.close()
+  }
+})
+
 it.skipIf(!url)("never substitutes older highlights for a missing or pending innings", async () => {
   if (new URL(url!).hostname !== "127.0.0.1") throw new Error("Use disposable local PostgreSQL only")
   process.env.DATABASE_URL = url
