@@ -7,7 +7,7 @@ import request from "supertest"
 import { WebSocket } from "ws"
 import { createApp } from "../src/app.js"
 import { openDatabase } from "../src/db/index.js"
-import { deliveries, predictions, users } from "../src/db/schema.js"
+import { deliveries, predictions, summaries, users } from "../src/db/schema.js"
 import * as game from "../src/modules/matches/game.js"
 import { authService } from "../src/modules/auth/auth.service.js"
 import { userRepository } from "../src/modules/auth/auth.repository.js"
@@ -17,6 +17,29 @@ import { attachHub } from "../src/ws/hub.js"
 import { points, sameOver, type Ball } from "@krikbuzz/shared"
 
 const url = process.env.TEST_DATABASE_URL
+it.skipIf(!url)("never substitutes older highlights for a missing or pending innings", async () => {
+  if (new URL(url!).hostname !== "127.0.0.1") throw new Error("Use disposable local PostgreSQL only")
+  process.env.DATABASE_URL = url
+  const { db, close } = openDatabase()
+  try {
+    const id = randomUUID()
+    const store = matchStore(db, id)
+    const row = { ...game.nextRow(id, undefined, "dot"), cycle: 60, innings: 2, target: 180 }
+    await db.insert(deliveries).values(row)
+    const key = { matchId: id, cycle: 60, innings: 1 }
+    await db.insert(summaries).values({ ...key, cycle: 58, highlights: ["Old", "Game", "Stats"] })
+    expect((await store.snapshot("member")).summary).toBeNull()
+    await db.insert(summaries).values({ ...key, highlights: [] })
+    expect((await store.snapshot("member")).summary).toBeNull()
+    await store.saveSummary({ ...key, over: 20 }, ["Score", "Boundaries", "Extras"])
+    expect((await store.snapshot("member")).summary).toMatchObject({ cycle: 60, innings: 1 })
+    await db.insert(deliveries).values({ ...row, seq: 2, runs: 180 })
+    expect((await store.snapshot("member")).summary).toBeNull()
+  } finally {
+    await close()
+  }
+})
+
 it.skipIf(!url)("restores over runs on restart, recovers from a sequence conflict and scores a one-ball chase", async () => {
   if (new URL(url!).hostname !== "127.0.0.1") throw new Error("Use disposable local PostgreSQL only")
   process.env.DATABASE_URL = url

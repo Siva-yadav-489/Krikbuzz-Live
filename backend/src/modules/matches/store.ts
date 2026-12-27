@@ -2,7 +2,7 @@ import { and, desc, eq, gt, gte, isNull, lte, sql } from "drizzle-orm"
 import type { Ball, Match, Prediction, Rank, User, WindowKey } from "@krikbuzz/shared"
 import type { openDatabase } from "../../db/index.js"
 import { commentary, deliveries as d, messages, predictions as p, summaries, users } from "../../db/schema.js"
-import { oversPerInnings, points, sameOver, scoreOnly } from "@krikbuzz/shared"
+import { lastCompletedInnings, oversPerInnings, points, sameOver, scoreOnly } from "@krikbuzz/shared"
 import { ended, nextRow, nextWindow, publicBall, type Row } from "./game.js"
 
 type Database = ReturnType<typeof openDatabase>["db"]
@@ -183,9 +183,11 @@ export function matchStore(db: Database, id = "demo", writer = db) {
     const chat = await db.select({ name: users.name, text: messages.text, time: messages.time, id: messages.id })
       .from(messages).innerJoin(users, eq(messages.userId, users.id))
       .where(eq(messages.matchId, id)).orderBy(desc(messages.id)).limit(40)
-    const [summary] = await db.select().from(summaries).where(and(eq(summaries.matchId, id),
-      sql`cardinality(${summaries.highlights}) = 3`))
-      .orderBy(desc(summaries.cycle), desc(summaries.innings)).limit(1)
+    const completed = lastCompletedInnings(balls.at(-1))
+    const [summary] = completed ? await db.select().from(summaries).where(and(
+      eq(summaries.matchId, id), eq(summaries.cycle, completed.cycle), eq(summaries.innings, completed.innings),
+      sql`cardinality(${summaries.highlights}) = 3`,
+    )) : []
     return { id, next, balls, chat: chat.reverse(), leaderboard: await leaderboard(), summary: summary ?? null }
   }
 

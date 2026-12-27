@@ -84,6 +84,16 @@ export function deliveryLabel({ over, legalBalls, legal }: Ball) {
 export type Chat = { name: string; text: string; time: number; id: number }
 export type Rank = { id: string; name: string; points: number }
 export type Summary = { cycle: number; innings: number; highlights: string[] }
+
+// The simulator starts a new game immediately after the chase ends.
+export function lastCompletedInnings(last?: Ball) {
+  if (!last) return null
+  const { cycle, innings } = last
+  if (last.finished) return { cycle, innings }
+  if (innings === 2) return { cycle, innings: 1 }
+  return cycle > 1 ? { cycle: cycle - 1, innings: 2 } : null
+}
+
 export type Update = Ball | { type: "chat"; message: Chat } |
   { type: "leaderboard"; leaderboard: Rank[] } |
   { type: "commentary"; outcome: Outcome; commentary: string } |
