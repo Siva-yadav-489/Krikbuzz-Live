@@ -3,7 +3,8 @@ import { pickKey, PredictionResult } from "../src/components/PredictionResult"
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { type Ball, type Match } from "@krikbuzz/shared"
-import { groupOvers, merge } from "../src/hooks/useMatch"
+import { groupOvers, merge, replayWindow } from "../src/hooks/useMatch"
+import { MissedBalls } from "../src/components/MissedBalls"
 import { BallFeed, overRuns } from "../src/components/BallFeed"
 import { InningsHighlights } from "../src/components/InningsHighlights"
 
@@ -16,6 +17,46 @@ function ball(seq: number, over: number, change: Partial<Ball> = {}): Ball {
     next: { cycle: 1, innings: 1, over: over + 1 }, commentary: null, ...change,
   }
 }
+
+it("starts fresh visits and reset demos at the snapshot without replaying old sessions", () => {
+  for (const previous of [undefined, 12, 99]) {
+    const replay = replayWindow(previous, 12)
+    expect(replay.since).toBe(12)
+    expect(replay.receive(ball(12, 2))).toBe("duplicate")
+    expect(replay.receive(ball(13, 3))).toBe("live")
+  }
+})
+
+it("recovers all missed deliveries in order before the first live one, even across games", () => {
+  const replay = replayWindow(30, 50)
+  const rows = Array.from({ length: 20 }, (_, i) =>
+    ball(31 + i, Math.floor(i / 6) + 1, { cycle: i < 12 ? 1 : 2 }))
+  expect(replay.since).toBe(30)
+  for (const row of rows.slice(0, -1)) expect(replay.receive(row)).toBe("replaying")
+  expect(replay.receive(rows[0])).toBe("duplicate")
+  expect(replay.receive(rows[19])).toEqual(rows)
+  expect(replay.receive(rows[19])).toBe("duplicate")
+  expect(replay.receive(ball(51, 4))).toBe("live")
+  expect(replay.receive(ball(53, 4))).toBe("gap")
+})
+
+it("restarts an interrupted replay from the last committed ball", () => {
+  const first = replayWindow(30, 33)
+  expect(first.receive(ball(31, 6))).toBe("replaying")
+  expect(first.receive(ball(33, 6))).toBe("gap")
+  const retry = replayWindow(first.since, 34)
+  const rows = [31, 32, 33, 34].map(seq => ball(seq, 6))
+  expect(rows.map(row => retry.receive(row))).toEqual(["replaying", "replaying", "replaying", rows])
+})
+
+it("opens replay on the earliest missed ball and keeps sequence IDs private", () => {
+  const balls = [ball(1852, 3, { runs: 26, legalBalls: 14 }), ball(1853, 3, { runs: 27, legalBalls: 15 })]
+  const html = renderToStaticMarkup(createElement(MissedBalls, { balls, dismiss: vi.fn() }))
+  expect(html).toContain("While you were away")
+  expect(html).toContain("1 of 2")
+  expect(html).toContain("26/0")
+  expect(html).not.toMatch(/1852|1853|27\/0/)
+})
 
 it("keeps the latest two overs complete by default and retains older groups when expanded", () => {
   const balls = [ball(1, 1), ball(2, 2), ball(3, 2, { outcome: "wide", batRuns: 0, extras: 1, legal: false })]

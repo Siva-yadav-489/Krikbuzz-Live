@@ -3,6 +3,33 @@ import { sameOver, scoreOnly, type Ball, type Match, type Update } from "@krikbu
 import { ApiError, request } from "../api/client"
 
 const cacheKey = "krikbuzz.lastScore.ipl2026-final"
+const cursorKey = cacheKey + ".cursor"
+
+function tabCursor() {
+  try {
+    const seq = Number(sessionStorage.getItem(cursorKey))
+    if (Number.isSafeInteger(seq) && seq > 0) return seq
+  } catch { /* The in-memory cursor still works without browser storage. */ }
+}
+
+// The snapshot fixes the end of this replay. Only commit a complete, contiguous
+// batch, so losing the socket halfway through leaves the original cursor intact.
+export function replayWindow(previous: number | undefined, through: number) {
+  let seq = previous === undefined || previous > through ? through : previous
+  const missed: Ball[] = []
+  return {
+    since: seq,
+    receive(ball: Ball) {
+      if (ball.seq <= seq) return "duplicate"
+      if (ball.seq !== seq + 1) return "gap"
+      seq = ball.seq
+      if (seq > through) return "live"
+      missed.push(ball)
+      return seq === through ? missed : "replaying"
+    },
+  }
+}
+
 function cached(): Ball[] {
   try {
     const parsed = JSON.parse(localStorage.getItem(cacheKey) ?? "[]")
@@ -51,10 +78,13 @@ function headers(token?: string) {
   return token ? { Authorization: "Bearer " + token } : undefined
 }
 
-export function useMatch(token: string | undefined, logout: () => void) {
+export function useMatch(token: string | undefined, logout: () => void, restoring: boolean) {
   const [match, setMatch] = useState<Match>()
   const [saved] = useState(cached)
-  const [status, setStatus] = useState("Connecting")
+  const [initialCursor] = useState(tabCursor)
+  const cursor = useRef(initialCursor)
+  const [missed, setMissed] = useState<Ball[]>([])
+  const [status, setStatus] = useState(() => navigator.onLine ? "Connecting" : "Offline")
   const [attempt, retry] = useState(0)
   const expanded = useRef(false)
   const pending = useRef(false)
@@ -62,6 +92,9 @@ export function useMatch(token: string | undefined, logout: () => void) {
 
   useEffect(() => {
     if (!match?.balls.length) return
+    try {
+      sessionStorage.setItem(cursorKey, String(match.balls.at(-1)!.seq))
+    } catch { /* A blocked tab store should not disable the offline scorecard. */ }
     try {
       localStorage.setItem(cacheKey, JSON.stringify(groupOvers(match.balls).slice(-2).flat().map(scoreOnly)))
     } catch { /* Private browsing can disable storage. */ }
@@ -93,18 +126,24 @@ export function useMatch(token: string | undefined, logout: () => void) {
   }
 
   useEffect(() => {
+    // A temporary guest connection could advance the tab cursor before login recovers.
+    if (restoring) return
     const controller = new AbortController()
     const { signal } = controller
     let socket: WebSocket | undefined
     let timer = 0
     let watchdog = 0
-    let seq: number | undefined
     let failures = 0
+
+    function networkChanged() {
+      retry(n => n + 1)
+    }
 
     function reconnect() {
       if (signal.aborted) return
       window.clearTimeout(watchdog)
       setStatus(navigator.onLine ? "Reconnecting" : "Offline")
+      if (!navigator.onLine) return
       timer = window.setTimeout(connect, Math.min(10000, 750 * 2 ** failures++) + Math.random() * 350)
     }
 
@@ -114,18 +153,24 @@ export function useMatch(token: string | undefined, logout: () => void) {
         const snapshot = response.matches.find(m => m.id === "demo")
         if (signal.aborted) return
         if (!snapshot) return reconnect()
-        const last = snapshot.balls.at(-1)
-        if (seq === undefined || seq > (last?.seq ?? 0)) {
-          seq = last?.seq ?? 0
-          setMatch(snapshot)
-        } else {
-          setMatch(old => old && ({ ...snapshot, balls: old.balls.map(ball =>
-            snapshot.balls.find(fresh => fresh.seq === ball.seq) ?? ball), next: old.next }))
+        const through = snapshot.balls.at(-1)?.seq ?? 0
+        const replay = replayWindow(cursor.current, through)
+        function applySnapshot(fresh: Match, recovered: Ball[]) {
+          cursor.current = through
+          if (recovered.length) setMissed(old => old.concat(recovered))
+          const keepHistory = expanded.current
+          setMatch(old => {
+            if (!old || !keepHistory) return fresh
+            const first = fresh.balls[0]?.seq ?? 0
+            const older = old.balls.concat(recovered).filter(b => b.seq < first)
+            return { ...fresh, balls: older.concat(fresh.balls) }
+          })
         }
+        if (replay.since === through) applySnapshot(snapshot, [])
         const url = new URL("/ws", import.meta.env.VITE_WS_URL || import.meta.env.VITE_API_URL || location.origin)
         url.protocol = ["https:", "wss:"].includes(url.protocol) ? "wss:" : "ws:"
         url.searchParams.set("matchId", "demo")
-        url.searchParams.set("since", String(seq))
+        url.searchParams.set("since", String(replay.since))
         if (token) url.searchParams.set("auth", "1")
         const ws = new WebSocket(url)
         socket = ws
@@ -143,12 +188,15 @@ export function useMatch(token: string | undefined, logout: () => void) {
           if (signal.aborted || ws.readyState !== WebSocket.OPEN) return
           const event: Update = JSON.parse(message.data)
           if (event.type === "ball") {
-            if (event.seq <= seq!) return
-            if (event.seq !== seq! + 1) return ws.close()
-            seq = event.seq
+            const result = replay.receive(event)
+            if (result === "duplicate") return
+            if (result === "gap") return ws.close()
             failures = 0
             reset()
-            setStatus(seq < (last?.seq ?? 0) ? "Syncing" : "Live")
+            if (result === "replaying") return
+            setStatus("Live")
+            if (Array.isArray(result)) return applySnapshot(snapshot, result)
+            cursor.current = event.seq
           }
           const keepHistory = expanded.current
           setMatch(old => old && merge(old, event, keepHistory))
@@ -164,14 +212,20 @@ export function useMatch(token: string | undefined, logout: () => void) {
         reconnect()
       }
     }
-    void connect()
+    window.addEventListener("online", networkChanged)
+    window.addEventListener("offline", networkChanged)
+    if (navigator.onLine) void connect()
+    else setStatus("Offline")
     return () => {
+      window.removeEventListener("online", networkChanged)
+      window.removeEventListener("offline", networkChanged)
       controller.abort()
       window.clearTimeout(timer)
       window.clearTimeout(watchdog)
       socket?.close()
     }
-  }, [attempt, token, logout])
+  }, [attempt, token, logout, restoring])
   const balls = match?.balls ?? saved
-  return { match, balls, last: balls.at(-1), status, history, loadOlder, collapse, retry: () => retry(n => n + 1) }
+  return { match, balls, last: balls.at(-1), status, history, loadOlder, collapse, missed,
+    dismissReplay: () => setMissed([]), retry: () => retry(n => n + 1) }
 }

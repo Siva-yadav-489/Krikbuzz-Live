@@ -5,6 +5,7 @@ import { useMatch } from "../hooks/useMatch"
 import { type Account, useSend } from "../hooks/useSend"
 import { BallFeed, BallSymbol } from "./BallFeed"
 import { InningsHighlights } from "./InningsHighlights"
+import { MissedBalls } from "./MissedBalls"
 import { AskMatch, FanChat } from "./Chat"
 import { pickKey, PredictionResult } from "./PredictionResult"
 
@@ -93,10 +94,11 @@ function Leaderboard({ match, login }: { match: Match; login?: () => void }) {
   </section>
 }
 
-export function MatchCentre({ account }: { account: Account }) {
+export function MatchCentre({ account, restoring }: { account: Account; restoring: boolean }) {
   const { session } = account
   const login = session ? undefined : account.login
-  const { match, last, balls, status, retry, history, loadOlder, collapse } = useMatch(session?.token, account.logout)
+  const { match, last, balls, status, retry, history, loadOlder, collapse, missed, dismissReplay } =
+    useMatch(session?.token, account.logout, restoring)
   const disconnected = status === "Offline" || status === "Reconnecting"
   return <main className="centre">
     <header className="mast">
@@ -124,6 +126,7 @@ export function MatchCentre({ account }: { account: Account }) {
             <button onClick={retry}><RefreshCw size={14}/> Retry</button>
           </div>}
         </section>
+        {missed.length > 0 && <MissedBalls balls={missed} dismiss={dismissReplay}/>}
         {match && <InningsHighlights last={last} summary={match.summary} login={login}/>}
       </div>
       {!match && balls.length > 0 && <BallFeed match={{ balls }} history={history} loadOlder={loadOlder} collapse={collapse} offline/>}

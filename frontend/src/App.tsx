@@ -13,12 +13,22 @@ export function App() {
   })
 
   useEffect(() => {
+    if (state.status !== "unavailable") return
+    const resume = () => {
+      dialog.current?.close()
+      setState({ status: "checking", token: state.token })
+    }
+    window.addEventListener("online", resume)
+    return () => window.removeEventListener("online", resume)
+  }, [state])
+
+  useEffect(() => {
     if (state.status !== "checking") return
     const controller = new AbortController()
     restoreSession(state.token, controller.signal).then(result => {
       if (controller.signal.aborted) return
       if (result.status === "anonymous") sessionStorage.removeItem(tokenKey)
-      if (result.status === "unavailable") dialog.current?.showModal()
+      if (result.status === "unavailable" && navigator.onLine) dialog.current?.showModal()
       else dialog.current?.close()
       setState(result)
     })
@@ -38,7 +48,8 @@ export function App() {
   }, [])
 
   return <>
-    <MatchCentre key={state.status === "signedIn" ? state.session.user.id : "guest"} account={{
+    <MatchCentre key={state.status === "signedIn" ? state.session.user.id : "guest"}
+      restoring={state.status === "checking" || state.status === "unavailable"} account={{
       session: state.status === "signedIn" ? state.session : undefined,
       login: () => dialog.current?.showModal(),
       logout: signOut,
