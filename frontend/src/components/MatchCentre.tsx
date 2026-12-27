@@ -124,7 +124,7 @@ export function MatchCentre({ account }: { account: Account }) {
             <button onClick={retry}><RefreshCw size={14}/> Retry</button>
           </div>}
         </section>
-        {match && <InningsHighlights summary={match.summary} login={login}/>}
+        {match && <InningsHighlights last={last} summary={match.summary} login={login}/>}
       </div>
       {!match && balls.length > 0 && <BallFeed match={{ balls }} history={history} loadOlder={loadOlder} collapse={collapse} offline/>}
       {match && <>

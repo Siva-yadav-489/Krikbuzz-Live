@@ -40,6 +40,30 @@ it("keeps the latest highlights visible when an older summary is retried", () =>
   expect(merge(match, { type: "summary", summary: { ...summary, cycle: 4 } }).summary?.cycle).toBe(4)
 })
 
+it("only shows highlights for the last completed innings during replay and live updates", () => {
+  const first = ball(1, 1, { cycle: 60 })
+  const summary = { cycle: 60, innings: 1, highlights: ["Score", "Extras", "Boundaries"] }
+  const render = (match: Match) => renderToStaticMarkup(createElement(InningsHighlights, {
+    last: match.balls.at(-1), summary: match.summary,
+  }))
+  const replay: Match = { id: "demo", balls: [first], leaderboard: [], chat: [], summary, next: first.next }
+  expect(render(replay)).toBe("")
+  const end = merge(replay, ball(2, 20, { cycle: 60, finished: true }))
+  expect(render(end)).toContain("Game 60 · Innings 1")
+  const chase = merge(end, ball(3, 1, { cycle: 60, innings: 2 }))
+  expect(render(chase)).toContain("Game 60 · Innings 1")
+  expect(render(merge({ ...chase, summary: null }, {
+    type: "summary", summary: { ...summary, cycle: 58 },
+  }))).toBe("")
+
+  const final = merge(chase, ball(4, 1, { cycle: 60, innings: 2, finished: true }))
+  expect(render(final)).toBe("")
+  const nextGame = merge(final, ball(5, 1, { cycle: 61 }))
+  const delayed = merge(nextGame, { type: "summary", summary: { ...summary, innings: 2 } })
+  expect(render(delayed)).toContain("Previous game · Innings 2")
+  expect(render(merge(delayed, ball(6, 20, { cycle: 61, finished: true })))).toBe("")
+})
+
 it("keeps guest delivery details visible and offers sign-in instead of AI content", () => {
   const login = vi.fn()
   const last = ball(51, 9, { commentary: "Private commentary" })
@@ -47,7 +71,7 @@ it("keeps guest delivery details visible and offers sign-in instead of AI conten
     match: { balls: [last] }, history: "initial", loadOlder: async () => {}, collapse: () => {}, login,
   }))
   const highlights = renderToStaticMarkup(createElement(InningsHighlights, {
-    summary: { cycle: 1, innings: 1, highlights: ["Private highlight"] }, login,
+    last, summary: { cycle: 1, innings: 1, highlights: ["Private highlight"] }, login,
   }))
   expect(feed).toContain("Ball by ball")
   expect(feed).toContain("Sai Sudharsan")
@@ -78,7 +102,7 @@ it("explains an unplayed over without hiding the last played result", () => {
 })
 
 it("shows cricket delivery labels and hides sequence IDs in saved highlights and tooltips", () => {
-  const last = ball(3015, 9, { legalBalls: 54, runs: 72, commentary: "A single." })
+  const last = ball(3015, 9, { innings: 2, legalBalls: 54, runs: 72, commentary: "A single." })
   const match: Match = {
     id: "demo", balls: [last], chat: [], leaderboard: [], next: last.next,
     summary: { cycle: 1, innings: 1, highlights: [
@@ -89,7 +113,7 @@ it("shows cricket delivery labels and hides sequence IDs in saved highlights and
     match, history: "initial", loadOlder: async () => {}, collapse: () => {},
   }))
   expect(html).not.toContain("<details")
-  const highlights = renderToStaticMarkup(createElement(InningsHighlights, { summary: match.summary! }))
+  const highlights = renderToStaticMarkup(createElement(InningsHighlights, { last, summary: match.summary }))
   expect(highlights).toContain("Innings highlights")
   expect(highlights).toContain("<ul>")
   expect(highlights.match(/<li>/g)).toHaveLength(3)
