@@ -99,7 +99,9 @@ After a ten-second pause, send the local filter example six times within ten sec
 
 Both hosts should build the same reviewed commit on GitHub `main`. Local edits are invisible until pushed. Keep the repository root on both hosts so pnpm can resolve `shared/` and the single lockfile. Do not commit private env files, dependencies or build output.
 
-**Before Render starts**, stop any local backend using the same database. The simulator writes even with no viewers. Keep just one running backend per database. Use a separate database for local development after launch. The existing Supabase project already has all three migrations. A fresh database needs the reviewed migrations in section 2.
+**Simulator isolation.** Render supplies [`RENDER=true`](https://render.com/docs/environment-variables) and uses the existing `demo` rows. Leave that variable unset locally. Both `pnpm dev` and a local `pnpm start` use `demo-local` in PostgreSQL. No migration is required. The browser, HTTP routes and WebSocket subscriptions always use `demo`. A local score can start from zero after this change. The deployed history stays intact.
+
+Run one backend per stored match. Two local servers on the same database can still compete, as can two Render instances. A separate database is preferable for development because users, cached commentary and database capacity are shared when both servers point at the same Supabase project. Both simulators write even with no viewers. Stop unused servers to conserve storage. The existing Supabase project already has all three migrations. A fresh database needs the reviewed migrations in section 2.
 
 ### Render
 
@@ -132,7 +134,7 @@ Open both domains in incognito. The Render origin should serve the app, `/api/he
 
 ## 5. Exercise the match locally
 
-1. Use one server per database. Start with `pnpm dev` after migrations. With database and signing credentials the simulator starts writing immediately, even without a browser open. Health works with no credentials. The feed and signup then stay unavailable.
+1. Use one server per stored match. Start with `pnpm dev` after migrations. With database and signing credentials the simulator starts writing immediately, even without a browser open. Health works with no credentials. The feed and signup then stay unavailable.
 2. Open a guest window and a separate signed-in window. Verify that both windows show the score, two overs and the feature controls. In the guest window, select highlights, the AI commentary link and a delivery. Each should open the account dialog. Press Escape to dismiss it. Compare incoming ball sequences with `GET /api/matches/demo/balls?since=1`. Disconnect one tab briefly and watch it recover. Only signed-in fans can see chat messages, rankings and AI responses, or submit a prediction. Both windows can load score history. Click the down arrow and verify a third appears. Scroll to the bottom for one additional over, then use **Latest overs** to collapse. The API streams the complete requested interval.
 3. In the signed-in window, choose a range, wait for the predicted over to finish and compare the seven-second result with the change in leaderboard points. Try sending the same pick twice through the API. Expect 409. A fan attempting manual simulation should receive 403.
 4. Sign in to the second window too. With Gemini configured, send safe chat, verify it appears in the second tab, then test the five-per-ten-second window. If either Gemini setting is missing, the app shows read-only chat. The API returns 503 for messages it cannot check. Restart the backend after editing its environment and refresh the page. The configuration flag indicates whether a model client was created. It cannot confirm quota, valid credentials or provider uptime. Ask “Who is the top scorer?” and compare with bat runs only. Try voice on a browser with speech recognition and review the transcript before sending. Browser speech recognition may process audio through the browser provider.
@@ -153,6 +155,13 @@ pnpm --filter backend exec vitest run tests/live.test.ts --reporter=verbose
 ```
 
 Substitute your own local test port and database name. With no `TEST_DATABASE_URL`, the real database test is skipped. The test increases connections in groups of `TEST_BATCH`, waits for all clients and then checks ten deliveries, replay and a full cycle. Set both counts equal to test a connection burst.
+
+### Check browser reconnects
+
+1. In a live tab, record the last ball's `seq` in the WebSocket messages. Set the browser network to Offline for about 40 seconds while the server continues to run.
+2. Restore the network. Check that the next socket requests `since` equal to the recorded sequence. Compare the replay with `GET /api/matches/demo/balls?since=<seq>` through the last ball of the reconnect snapshot.
+3. Pause **While you were away** and step through the balls. Verify the score after each, including any over change. New live balls should update the scoreboard without replacing the replay.
+4. Repeat with Retry and with a same-tab offline reload, both as a guest and a signed-in fan. Offline reload requires the production service worker to have activated. Confirm sign-in recovers automatically after connectivity returns.
 
 ### Measure the automatic feed with Supabase
 

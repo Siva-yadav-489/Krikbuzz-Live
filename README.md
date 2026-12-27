@@ -27,7 +27,9 @@ On a fresh checkout, copy [backend/.env.example](backend/.env.example) to `backe
 | `pnpm build` | Compile the library and both apps |
 | `pnpm start` | After a full build, serve the UI and API together on port 3000 |
 
-**Supabase verified on 25 Dec 2026.** Migrations 0000–0002 are applied. Check `GET /api/ready` for application database access. Starting a configured server writes live demo deliveries on a 2.5-second target interval, including database work. Use a disposable local database for tests and run one simulator per database. [Testing and setup](SETUP.md) explains how.
+**Supabase verified on 25 Dec 2026.** Migrations 0000–0002 are applied. Check `GET /api/ready` for application database access. Starting a configured server writes live demo deliveries on a 2.5-second target interval, including database work. Use a disposable local database for tests.
+
+Local development and local production previews run a separate simulation from Render. Both expose `demo` in the API, so scores, predictions and chat can differ between the two sites. Run only one simulator for each stored match. [Setup](SETUP.md) explains which data is shared.
 
 The demo uses the [starting XIs from the 31 May 2026 IPL final](https://www.tribuneindia.com/news/sports/ipl-2026-royal-challengers-bengaluru-wins-toss-opts-to-field-vs-gujarat-titans-in-final/amp). Gujarat Titans bat first against Royal Challengers Bengaluru. The simulation generates its own deliveries and scores.
 
@@ -38,6 +40,8 @@ Once signed in, expand **Innings highlights** below the scorecard to see the mos
 The current and previous overs are visible by default. Select **Load previous over** to enable infinite scroll and **Latest overs** to return to the live view. When you pick a range, all three options lock for that over. A checkmark confirms the saved range. When the predicted over begins, the card keeps your pick visible and opens the next prediction. After a predicted over ends, a seven-second notice shows the pick, actual runs and points.
 
 Expand **Fan chat** or **Leaderboard** on smaller screens. Scroll up in chat to read earlier messages and select **Latest** to resume following. Open **Ask AI the match** at the bottom right on desktop or bottom centre on mobile for typed or voice questions. Escape closes it. A blue sparkle before a commentary line identifies AI text.
+
+After a connection drops, **While you were away** replays missed deliveries in order below the scorecard. Pause, step through individual balls, replay them or dismiss the panel. The live score and prediction window keep updating. Retry and a reload in the same tab resume from the last confirmed ball. A fresh tab starts at the current score.
 
 **Test login** — Create a fan account with a unique test address such as `fan-<unique-suffix>@example.org` and a password of 8–128 characters. Sign out and sign back in with those details. No shared production credentials are published. An ordinary fan receives HTTP 403 on the admin simulation endpoint. Admin roles require a trusted database operator.
 
