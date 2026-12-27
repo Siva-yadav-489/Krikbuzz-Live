@@ -143,6 +143,18 @@ aside { grid-column: 2; grid-row: 1 / 3; }
 .result.legBye { background: #fbe0f2; color: #893568; }
 .retry { justify-content: space-between; padding-bottom: 12px; font-size: 12px; }
 
+.replay { padding: 6px var(--pad) 10px; font-size: 13px; }
+.replay header, .replay-ball, .replay-controls { display: flex; align-items: center; gap: 10px; }
+.replay h2 { font-size: 14px; margin-right: auto; }
+.replay header span, .replay-ball p { color: var(--muted); font-size: 12px; }
+.replay-ball { padding-block: 8px; border-top: 1px solid var(--rule); }
+.replay-ball strong { margin-left: auto; }
+.replay-controls { justify-content: center; }
+.replay button { min-width: 34px; height: 34px; border-radius: 18px; }
+.replay button:not(:disabled):hover, .replay-controls button:nth-child(2) { background: var(--soft); }
+.replay-controls button:nth-child(2) { width: 96px; font-weight: 550; }
+.replay button:disabled { opacity: .4; }
+
 .feed { overflow: hidden; }
 .feed-heading, .panel-toggle, .ask-panel header { min-height: 50px; padding-inline: var(--pad); }
 .feed-heading { justify-content: space-between; }
