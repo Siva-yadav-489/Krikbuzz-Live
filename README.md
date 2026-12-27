@@ -33,7 +33,9 @@ The demo uses the [starting XIs from the 31 May 2026 IPL final](https://www.trib
 
 Guests see the full match layout and can follow the live score, read delivery outcomes and browse older overs. Select **Innings highlights**, **Sign in for AI commentary** or a delivery to open the account dialog. Predictions, fan chat, standings and Ask AI also prompt for sign-in when used. Choose **Sign in → Create account** to join.
 
-Once signed in, expand **Innings highlights** just below it to see the latest available summary. The current and previous overs are visible by default. Select **Load previous over** to enable infinite scroll and **Latest overs** to return to the live view. When you pick a range, all three options lock for that over. A checkmark confirms the saved range. When the predicted over begins, the card keeps your pick visible and opens the next prediction. After a predicted over ends, a seven-second notice shows the pick, actual runs and points.
+Once signed in, expand **Innings highlights** below the scorecard to see the most recently completed innings. During the first innings of a new game, the last chase is labeled **Previous game**. The panel stays hidden if the relevant summary is missing or still processing.
+
+The current and previous overs are visible by default. Select **Load previous over** to enable infinite scroll and **Latest overs** to return to the live view. When you pick a range, all three options lock for that over. A checkmark confirms the saved range. When the predicted over begins, the card keeps your pick visible and opens the next prediction. After a predicted over ends, a seven-second notice shows the pick, actual runs and points.
 
 Expand **Fan chat** or **Leaderboard** on smaller screens. Scroll up in chat to read earlier messages and select **Latest** to resume following. Open **Ask AI the match** at the bottom right on desktop or bottom centre on mobile for typed or voice questions. Escape closes it. A blue sparkle before a commentary line identifies AI text.
 
@@ -56,7 +58,7 @@ Submit by 27 Dec 2026, 11:59 PM IST. Review operations at results on 11 Jan 2027
 | M5 | Live Gemini moderation passed a local smoke test. Two WebSocket clients received only the approved message. Public verification pending |
 | M6 | Try “Who is the top scorer?”, “How many runs in the last over?”, “Current partnership?” or “Bowling figures for Bhuvneshwar Kumar?” Player questions use the current innings. See [Gemini budget](BUILD_PLAN.md#gemini) |
 | M7 | Responsive interface, keyboard controls, status messages and recovery. Manual screen-reader review pending |
-| G2 | Gemini selects three verified highlights. Innings ending with a signed-in viewer can queue highlights. Guest-only innings skip generation |
+| G2 | Gemini selects three verified highlights for the last completed innings. Guest-only endings skip generation. Missing summaries leave the panel hidden |
 | PWA and voice | Offline reload restored both recent over groups locally. The participant confirmed live voice input on their device. Keyboard entry remains available if speech recognition is denied or unavailable |
 | G1 and wicket notifications | Out of scope |
 
@@ -77,3 +79,4 @@ Submit by 27 Dec 2026, 11:59 PM IST. Review operations at results on 11 Jan 2027
 - Codex redesigned the match centre and tested the compact layout, internal chat scrolling and floating Ask panel in Edge. Interaction tests used synthetic browser responses.
 - Codex measured database delays, reduced round trips per delivery and shared overlapping replay reads. [Run the feed checks](SETUP.md#measure-the-automatic-feed-with-supabase) against the automatic simulator.
 - Codex corrected historical innings endings and early prediction settlement, added Gemini request limits and checked moderation with synthetic text. A live model check exposed a false refusal. Direct scorecard questions now use zero model requests. Gemini confirms supported paraphrases such as “What happened in the last over?” The [verification log](ENGINEERING.md#25-dec-2026--replay-and-ask-regression-checks) records the trade-offs.
+- Codex traced a stale summary on Render and added checks for missing summaries, late results and replay across games. See the [highlights fix](ENGINEERING.md#27-dec-2026--match-highlights-to-the-scorecard).
