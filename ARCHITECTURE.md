@@ -42,7 +42,7 @@ The diagram describes the implemented application and intended hosting. The [com
 
 ```mermaid
 flowchart LR
-  Browser -->|page and assets| UI[Vercel React app or Render static files]
+  Browser -->|page and assets| UI[React static files on Render]
   Browser <-->|HTTP /api and WebSocket /ws| API[Render Express and socket hub]
   Sim[Demo simulator] -->|commit delivery| DB[(Supabase PostgreSQL)]
   DB -->|committed events and replay| API
@@ -54,6 +54,30 @@ flowchart LR
 ```
 
 The diagram shows logical destinations. The submitted hostname must expose the page, API and WebSocket together. One Render service runs Express, the `ws` hub, the simulator and an asynchronous worker. A PostgreSQL transaction lock serializes simulator ticks and predictions. A new process resumes from the latest committed delivery. Keep one active instance. An overlap can still disrupt socket fan-out because there is no cross-process event bus.
+
+### Data model
+
+The [Drizzle schema](backend/src/db/schema.ts) defines six tables in the `krikbuzz` PostgreSQL schema. One match ID represents a continuous stream. The cycle identifies a game within it. The latest delivery supplies the current match state.
+
+| Table | Primary key | Purpose |
+|---|---|---|
+| `users` | `id` (UUID) | Name, case-insensitive unique email, Argon2id password hash, role and creation time |
+| `deliveries` | `match_id, seq` | Ordered outcomes, game and innings, batters, over, score, wickets, legal balls, target and time |
+| `predictions` | `match_id, cycle, innings, over, user_id` | One bucket per fan per over. Points stay null until settlement. |
+| `messages` | `id` | Approved chat text, author, match and time. An index on match and ID supports recent history. |
+| `commentary` | `outcome` | One validated line per outcome shared across games |
+| `summaries` | `match_id, cycle, innings` | An empty array marks pending work. A completed summary contains three highlights. |
+
+Both `predictions.user_id` and `messages.user_id` reference `users.id`. Standings come from summing settled points by user. Replay reads deliveries in sequence order, including extras that do not advance the legal ball count.
+
+### Trade-offs
+
+| Choice | Benefit | Limitation |
+|---|---|---|
+| One Render process for the UI, API, simulator and sockets | One public origin and a single broadcast path | Simulation pauses during downtime. Multiple writers would need coordination and a shared event bus. |
+| Commit each delivery before broadcasting | A reconnecting viewer can replay the same stored score | Database latency affects delivery time. A dedicated writer connection reduces contention. |
+| Cache validated commentary by outcome | Repeated outcomes need fewer Gemini calls | Wording repeats. New outcomes can appear before their commentary. |
+| Keep chat rate limits in memory | Fast checks without a separate service | Counters reset on restart and would need shared storage across instances. |
 
 ### Responsibilities and game data
 

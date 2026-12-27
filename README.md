@@ -1,13 +1,18 @@
 # Krikbuzz-Live
 
-A mobile cricket match centre in development for AccioJob India AI Open. A looping T20 simulation runs on Express and Supabase PostgreSQL. React renders the live score, predictions, standings, chat and match questions. Use Node.js 22.12+ and pnpm 10.19.0.
+A mobile cricket match centre for AccioJob India AI Open. A looping T20 simulation runs on Express and Supabase PostgreSQL. React renders the live score, predictions, standings, chat and match questions.
+
+[Open the Render demo](https://krikbuzz-live-fi0q.onrender.com/) · [Test logins](#test-logins) · [HTTP and WebSocket contract](CONTEST.md#evaluator-contract) · [Feature status](#feature-status) · [AI usage log](#ai-usage-log)
 
 ## Run locally
 
-Run these commands from the repository root. The health route and offline tests work without cloud accounts. For the simulator and authentication, first [configure PostgreSQL and JWT signing](SETUP.md#authentication-setup).
+Use Node.js 22.12+ and pnpm 10.19.0. Run `pnpm install --frozen-lockfile` from the repository root. The health route and offline tests work without cloud accounts.
+
+For the full app, copy the environment templates below, set `DATABASE_URL` to a development PostgreSQL database and configure [JWT signing](SETUP.md#authentication-setup) in `backend/.env`. Add [Gemini settings](SETUP.md#3-connect-gemini) for AI features. Then run the following from the repository root.
 
 ```sh
-pnpm install --frozen-lockfile
+pnpm --filter backend db:migrate
+pnpm --filter backend db:check
 pnpm dev
 ```
 
@@ -43,11 +48,20 @@ Expand **Fan chat** or **Leaderboard** on smaller screens. Scroll up in chat to 
 
 After a connection drops, **While you were away** replays missed deliveries in order below the scorecard. Pause, step through individual balls, replay them or dismiss the panel. The live score and prediction window keep updating. Retry and a reload in the same tab resume from the last confirmed ball. A fresh tab starts at the current score.
 
-**Test login** — Create a fan account with a unique test address such as `fan-<unique-suffix>@example.org` and a password of 8–128 characters. Sign out and sign back in with those details. No shared production credentials are published. An ordinary fan receives HTTP 403 on the admin simulation endpoint. Admin roles require a trusted database operator.
+## Test logins
+
+**Try the app without a shared password.** Open the [demo](https://krikbuzz-live-fi0q.onrender.com/), choose **Sign in → Create account**, enter a name, a unique email and a password of 8–128 characters. Sign out, then sign in with those details. All new accounts are fans. Try a prediction or ask “Who is the top scorer?” after a few deliveries.
+
+| Seeded demo account | What to verify |
+|---|---|
+| Fan · `fan@krikbuzz.example` | Can access member features. A request to `POST /api/matches/demo/simulate` returns 403. |
+| Admin · `admin@krikbuzz.example` | Can trigger one delivery through the same endpoint. Expect 200, or 409 if a delivery is already in progress. |
+
+The seeded accounts use private passwords and exist only in the configured demo database. To check both roles locally without credentials or changing the live match, run `pnpm test`. The [authorization tests](backend/tests/auth.test.ts) use isolated accounts. See [authentication setup](SETUP.md#authentication-setup) for the bearer token flow.
 
 Guest visits and public score sockets start zero Gemini calls. Background generation needs a connected, signed-in viewer. Calls already in progress may finish after sign-out. Gemini requires two [private backend settings](SETUP.md#3-connect-gemini). Without them, new outcomes show plain labels, fan chat is read-only, supported questions use stored facts and new highlights wait for the model.
 
-## Contest and progress
+## Feature status
 
 See the [requirements and submission checklist](CONTEST.md), [requirements audit and test plan](BUILD_PLAN.md#requirements-audit), [architecture](ARCHITECTURE.md) and [decision log and file inventory](ENGINEERING.md). The [design review](docs/bmad/gate-check.md) covers the original plan.
 
@@ -56,17 +70,20 @@ Submit by 27 Dec 2026, 11:59 PM IST. Review operations at results on 11 Jan 2027
 | Feature | Status |
 |---|---|
 | Phase 1 local foundation | Shared package, separate env, tests and PostgreSQL migration verified locally |
-| Cloud setup | Supabase and Gemini access verified locally. Vercel and Render configuration prepared. Public deployment checks pending |
+| Hosting | Render serves the compiled React app, API and WebSocket on one origin. Vercel is optional. The latest reconnect changes still need a hosted check after restart. |
 | M1 | Signup, login, tab session, recovery and admin-only manual deliveries tested locally |
-| M2–M4 | The [ten-minute Supabase run](BUILD_PLAN.md#capacity-evidence) passed locally with 74 continuous viewers and one reconnect. Worst timed receipt was 583 ms. Unplayed predictions settle for zero when an innings ends early. Public testing remains open |
-| M5 | Live Gemini moderation passed a local smoke test. Two WebSocket clients received only the approved message. Public verification pending |
-| M6 | Try “Who is the top scorer?”, “How many runs in the last over?”, “Current partnership?” or “Bowling figures for Bhuvneshwar Kumar?” Player questions use the current innings. See [Gemini budget](BUILD_PLAN.md#gemini) |
+| M2–M3 | Sequenced scorecard, live delivery and ordered replay implemented. The [ten-minute Supabase run](BUILD_PLAN.md#capacity-evidence) passed locally with 74 continuous viewers and one reconnect. Worst timed receipt was 583 ms. |
+| M4 | One pick per fan per over, server-side locking, scoring and live standings implemented. Unplayed predictions settle for zero when an innings ends early. |
+| M5 | Chat enforces five attempts per ten seconds. Live Gemini moderation passed a local smoke test. Two WebSocket clients received only the approved message. |
+| M6 | Signed-in viewers get asynchronous commentary cached by outcome. A new outcome may show only its label until generation succeeds. Ask uses recorded facts for questions such as “How many runs in the last over?” See [Gemini budget](BUILD_PLAN.md#gemini). |
 | M7 | Responsive interface, keyboard controls, status messages and recovery. Manual screen-reader review pending |
 | G2 | Gemini selects three verified highlights for the last completed innings. Guest-only endings skip generation. Missing summaries leave the panel hidden |
 | PWA and voice | Offline reload restored both recent over groups locally. The participant confirmed live voice input on their device. Keyboard entry remains available if speech recognition is denied or unavailable |
 | G1 and wicket notifications | Out of scope |
 
 ## AI usage log
+
+- Codex helped diagnose repeated socket disconnects, separate local and hosted match writes and add ordered replay controls. Local checks covered interrupted replay and concurrent simulator isolation.
 
 - Codex separated guest scores from signed-in match features and checked the quota gates with synthetic model responses. See the [guest and member verification](ENGINEERING.md#26-dec-2026--guest-scores-and-authenticated-ai).
 - Codex helped scaffold both apps and configure builds. Local lint, type checks, builds and HTTP checks verified the setup.
